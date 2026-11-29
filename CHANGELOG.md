@@ -1,5 +1,11 @@
 # Changelog
 
+- **v1.14.0** (29 November 2026) -- PyMuPDF moves from 1.28.2 to 2.2, and the
+  requirement becomes `PyMuPDF>=2.2,<3`. PyMuPDF 2.0 fixes CVE-2026-82035, a path
+  traversal in the font extraction of its command line, for which the 1.x line has
+  no fixed release; AutoExcerpter never calls that path. PyMuPDF 2.x requires
+  new packages, so the lockfile adds pymupdf-layout, pymupdf4llm, onnxruntime,
+  numpy, networkx, psutil and tabulate with their dependencies. No source change.
 - **v1.13.1** (25 November 2026) -- The capability table no longer lists Flex
   processing for gpt-6.2-sol and gpt-6.2-astra. OpenAI publishes no Flex price
   for them and its API refuses `service_tier=flex`, so a run with the `flex`
