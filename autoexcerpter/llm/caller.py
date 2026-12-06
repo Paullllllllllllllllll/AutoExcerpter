@@ -299,13 +299,13 @@ class ModelCaller:
     async def aclose(self) -> None:
         """Close the SDK clients of every chat model built; never raise.
 
-        Closing them closes the hooked httpx clients too.
+        Closing them closes the hooked httpx2 clients too.
         """
         models, self._clients = list(self._clients.values()), {}
         for model in models:
             for attr in _CLIENT_ATTRIBUTES:
                 await _close_quietly(getattr(model, attr, None))
-            # A google-genai client closes its async httpx client apart.
+            # A google-genai client closes its async httpx2 client apart.
             aio = getattr(getattr(model, "client", None), "aio", None)
             await _close_quietly(aio, "aclose")
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2 as httpx
 
 from autoexcerpter.common.http_timeouts import DEFAULT_WRITE_TIMEOUT
 from autoexcerpter.llm.client import LLMConfig, get_chat_model

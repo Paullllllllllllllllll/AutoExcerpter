@@ -117,6 +117,7 @@
             "type": "text"
           }
         ],
+        "diagnostics": null,
         "id": "msg_fake0001",
         "model": "claude-sonnet-4-5",
         "role": "assistant",
@@ -133,7 +134,8 @@
           "output_tokens": 400,
           "output_tokens_details": null,
           "server_tool_use": null,
-          "service_tier": null
+          "service_tier": null,
+          "speed": null
         }
       },
       "type": "succeeded"
@@ -355,6 +357,7 @@
             "type": "text"
           }
         ],
+        "diagnostics": null,
         "id": "msg_fake0003",
         "model": "claude-sonnet-4-5",
         "role": "assistant",
@@ -371,7 +374,8 @@
           "output_tokens": 400,
           "output_tokens_details": null,
           "server_tool_use": null,
-          "service_tier": null
+          "service_tier": null,
+          "speed": null
         }
       },
       "type": "succeeded"
@@ -1023,8 +1027,7 @@
                     "roman",
                     "arabic",
                     "none"
-                  ],
-                  "type": "string"
+                  ]
                 },
                 "page_types": {
                   "description": "<435 characters>",
@@ -1042,8 +1045,7 @@
                       "abstract",
                       "copyright",
                       "other"
-                    ],
-                    "type": "string"
+                    ]
                   },
                   "minItems": 1,
                   "type": "array"
@@ -1190,8 +1192,7 @@
                     "roman",
                     "arabic",
                     "none"
-                  ],
-                  "type": "string"
+                  ]
                 },
                 "page_types": {
                   "description": "<435 characters>",
@@ -1209,8 +1210,7 @@
                       "abstract",
                       "copyright",
                       "other"
-                    ],
-                    "type": "string"
+                    ]
                   },
                   "minItems": 1,
                   "type": "array"

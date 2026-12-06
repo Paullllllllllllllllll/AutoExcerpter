@@ -22,7 +22,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-import httpx
+import httpx2 as httpx
 
 from autoexcerpter.common.batch import BatchHandle, create_client
 from autoexcerpter.common.batch_anthropic import AnthropicBatchBackend

@@ -21,6 +21,9 @@
     {
       "kwargs": {
         "api_key": "<env:ANTHROPIC_API_KEY>",
+        "default_headers": {
+          "anthropic-version": "2023-06-01"
+        },
         "timeout": {
           "httpx.Timeout": {
             "connect": 10.0,
@@ -163,8 +166,7 @@
                         "roman",
                         "arabic",
                         "none"
-                      ],
-                      "type": "string"
+                      ]
                     },
                     "page_types": {
                       "description": {
@@ -185,8 +187,7 @@
                           "abstract",
                           "copyright",
                           "other"
-                        ],
-                        "type": "string"
+                        ]
                       },
                       "minItems": 1,
                       "type": "array"
@@ -357,8 +358,7 @@
                         "roman",
                         "arabic",
                         "none"
-                      ],
-                      "type": "string"
+                      ]
                     },
                     "page_types": {
                       "description": {
@@ -379,8 +379,7 @@
                           "abstract",
                           "copyright",
                           "other"
-                        ],
-                        "type": "string"
+                        ]
                       },
                       "minItems": 1,
                       "type": "array"

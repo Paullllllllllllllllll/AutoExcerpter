@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-import httpx
+import httpx2 as httpx
 from langchain_core.messages import AIMessage, BaseMessage
 from PIL import Image
 

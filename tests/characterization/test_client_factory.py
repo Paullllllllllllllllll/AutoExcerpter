@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2 as httpx
 import pytest
 
 from tests.characterization.adapter import CUSTOM_BASE_URL, CUSTOM_MODEL, run_tool

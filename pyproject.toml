@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "autoexcerpter"
-version = "1.16.0"
+version = "1.17.0"
 description = "Document processing pipeline that transcribes and summarizes PDFs and image collections using vision-enabled LLMs"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -16,11 +16,11 @@ dependencies = [
     "langchain-core>=1.9.1",
     "langchain-openai>=1.8.7",
     "langchain-anthropic>=1.9.0",
-    "langchain-google-genai>=4.4.3",
-    "openai>=2.54,<3",
-    "anthropic>=0.125,<1",
-    "google-genai>=2.34,<3",
-    "httpx>=0.29.0",
+    "langchain-google-genai>=4.5.4",
+    "openai>=3.65,<4",
+    "anthropic>=2.17,<3",
+    "google-genai>=3.7,<4",
+    "httpx2>=2.16",
     "requests>=2.34",
     "python-docx>=1.2",
     "mathml2omml>=0.0.2",

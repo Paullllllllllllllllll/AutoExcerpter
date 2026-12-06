@@ -7,13 +7,13 @@ Provider classes are imported inside the factory functions. SDK retries are
 off (``max_retries=0``): the retry ladder of :mod:`autoexcerpter.llm.caller`
 sees every attempt.
 
-Every chat model sends its requests through httpx clients that carry the
+Every chat model sends its requests through httpx2 clients that carry the
 capture hooks of :mod:`autoexcerpter.common.capture`, so an attempt's
 request and response bodies reach its capture scope as they went over HTTP:
 ``ChatOpenAI`` takes them as ``http_client`` and ``http_async_client``;
-``ChatAnthropic`` gets copies of its cached SDK clients on hooked httpx
-clients; ``ChatGoogleGenerativeAI`` passes ``client_args`` to both httpx
-clients of google-genai, with a transport that keeps async calls on httpx.
+``ChatAnthropic`` gets copies of its cached SDK clients on hooked httpx2
+clients; ``ChatGoogleGenerativeAI`` passes ``client_args`` to both httpx2
+clients of google-genai, with a transport that keeps async calls on httpx2.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-import httpx
+import httpx2
 
 from autoexcerpter.common.capture import (
     acapture_response,
@@ -134,7 +134,7 @@ def get_chat_model(config: LLMConfig) -> BaseChatModel:
 
 
 def _apply_per_phase_timeout(kwargs: dict[str, Any], phases: dict[str, Any]) -> None:
-    """Rewrite the scalar ``timeout`` in *kwargs* as per-phase httpx budgets.
+    """Rewrite the scalar ``timeout`` in *kwargs* as per-phase httpx2 budgets.
 
     The scalar stays the read budget; *phases* holds the ``connect``,
     ``write`` and ``pool`` budgets. A scalar alone would set connect too.
@@ -144,16 +144,16 @@ def _apply_per_phase_timeout(kwargs: dict[str, Any], phases: dict[str, Any]) -> 
 
 @functools.cache
 def tls_context() -> ssl.SSLContext:
-    """Return the TLS context of every hooked httpx client, built once.
+    """Return the TLS context of every hooked httpx2 client, built once.
 
-    It is the context httpx builds by default; building one loads the CA
+    It is the context httpx2 builds by default; building one loads the CA
     bundle, which takes about a quarter second, so the clients share it.
     """
-    return httpx.create_ssl_context()
+    return httpx2.create_ssl_context()
 
 
 def _hooked_openai_clients(kwargs: dict[str, Any]) -> None:
-    """Add httpx clients with the capture hooks and the kwargs' timeout."""
+    """Add httpx2 clients with the capture hooks and the kwargs' timeout."""
     import openai
 
     timeout = kwargs["timeout"]
@@ -206,8 +206,8 @@ def _hook_anthropic(model: Any) -> None:
     """Replace the SDK clients a ``ChatAnthropic`` caches with hooked copies.
 
     langchain-anthropic builds them in the cached properties ``_client`` and
-    ``_async_client`` on httpx clients shared between instances; the copies
-    keep every SDK option and take httpx clients of their own. A model
+    ``_async_client`` on httpx2 clients shared between instances; the copies
+    keep every SDK option and take httpx2 clients of their own. A model
     without these properties (a test stand-in) is left as it is.
     """
     import anthropic
@@ -234,36 +234,36 @@ def _hook_anthropic(model: Any) -> None:
     )
 
 
-def capture_either(response: httpx.Response) -> Awaitable[None] | None:
-    """Capture hook for an ``httpx.Client`` and an ``httpx.AsyncClient`` alike.
+def capture_either(response: httpx2.Response) -> Awaitable[None] | None:
+    """Capture hook for an ``httpx2.Client`` and an ``httpx2.AsyncClient`` alike.
 
     An async client awaits the returned coroutine; a sync client reads the
     body at once.
     """
-    if isinstance(response.stream, httpx.AsyncByteStream):
+    if isinstance(response.stream, httpx2.AsyncByteStream):
         return acapture_response(response)
     capture_response(response)
     return None
 
 
-class EitherTransport(httpx.BaseTransport, httpx.AsyncBaseTransport):
-    """An HTTP transport that serves a sync and an async httpx client.
+class EitherTransport(httpx2.BaseTransport, httpx2.AsyncBaseTransport):
+    """An HTTP transport that serves a sync and an async httpx2 client.
 
-    google-genai builds its sync and async httpx clients from one set of
+    google-genai builds its sync and async httpx2 clients from one set of
     ``client_args``; a transport among them also keeps its async calls on
-    httpx where aiohttp is installed. It hands each request body to the
+    httpx2 where aiohttp is installed. It hands each request body to the
     capture scope, which one request hook cannot do for both clients.
     """
 
     def __init__(self) -> None:
-        self._sync = httpx.HTTPTransport(verify=tls_context())
-        self._async = httpx.AsyncHTTPTransport(verify=tls_context())
+        self._sync = httpx2.HTTPTransport(verify=tls_context())
+        self._async = httpx2.AsyncHTTPTransport(verify=tls_context())
 
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
         capture_request(request)
         return self._sync.handle_request(request)
 
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         capture_request(request)
         return await self._async.handle_async_request(request)
 
@@ -275,7 +275,7 @@ class EitherTransport(httpx.BaseTransport, httpx.AsyncBaseTransport):
 
 
 def _create_google_model(api_key: str, kwargs: dict[str, Any]) -> BaseChatModel:
-    """Create a Google Generative AI chat model whose httpx clients capture bodies."""
+    """Create a Google Generative AI chat model whose httpx2 clients capture bodies."""
     try:
         from langchain_google_genai import ChatGoogleGenerativeAI
     except ImportError:
