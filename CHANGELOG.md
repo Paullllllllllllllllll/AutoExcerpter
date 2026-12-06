@@ -1,5 +1,12 @@
 # Changelog
 
+- **v1.16.0** (6 December 2026) -- The shared capability table resolves the
+  generally available Gemini 4 models `gemini-4-carbon`, `gemini-4-neon` and
+  `gemini-4-hydrogen` to rules of their own, modeled on `gemini-4-argon`: a context
+  window of 1,048,576 tokens, 65,536 output tokens, structured output, image input
+  and the thinking levels each model page lists (low to high for Carbon, low to
+  xhigh for Neon and Hydrogen). Before, they fell through to the generic Gemini
+  rule, which clamped output to 8,192 tokens and sent no thinking level.
 - **v1.15.0** (6 December 2026) -- Refreshed dependencies within their current
   majors: `langchain-core` 1.9.1, `langchain-openai` 1.8.7, `langchain-anthropic`
   1.9.0, `httpx` 0.29.0, and the dev tools `ruff` 0.17.6, `pytest-asyncio` 1.5.0,
