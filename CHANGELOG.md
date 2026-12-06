@@ -1,5 +1,15 @@
 # Changelog
 
+- **v1.15.0** (6 December 2026) -- Refreshed dependencies within their current
+  majors: `langchain-core` 1.9.1, `langchain-openai` 1.8.7, `langchain-anthropic`
+  1.9.0, `httpx` 0.29.0, and the dev tools `ruff` 0.17.6, `pytest-asyncio` 1.5.0,
+  `pytest-cov` 7.1 and `types-PyYAML` 6.0.12.20261122, with their floors raised to
+  match. `google-genai` is capped below 3, and `langchain-google-genai` stays at
+  4.4.3 because 4.5 requires `google-genai` 3. No dependencies were removed.
+  Major releases of `anthropic` (2.17.0), `openai` (3.65.0) and `google-genai`
+  (3.7.0) are held for a separate migration. With langchain-core 1.9 a raw
+  message that arrives without an id gets a generated `lc_` id, so the raw
+  response stored for it carries that id where it held `null`. No source change.
 - **v1.14.0** (29 November 2026) -- PyMuPDF moves from 1.28.2 to 2.2, and the
   requirement becomes `PyMuPDF>=2.2,<3`. PyMuPDF 2.0 fixes CVE-2026-82035, a path
   traversal in the font extraction of its command line, for which the 1.x line has

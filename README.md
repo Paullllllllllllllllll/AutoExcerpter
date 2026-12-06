@@ -1,4 +1,4 @@
-# AutoExcerpter v1.14.0
+# AutoExcerpter v1.15.0
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "autoexcerpter"
-version = "1.14.0"
+version = "1.15.0"
 description = "Document processing pipeline that transcribes and summarizes PDFs and image collections using vision-enabled LLMs"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -13,14 +13,14 @@ dependencies = [
     "PyMuPDF>=2.2,<3",
     "Pillow>=13.0",
     "PyYAML>=6.0",
-    "langchain-core>=1.7.6",
-    "langchain-openai>=1.7.4",
-    "langchain-anthropic>=1.7.10",
+    "langchain-core>=1.9.1",
+    "langchain-openai>=1.8.7",
+    "langchain-anthropic>=1.9.0",
     "langchain-google-genai>=4.4.3",
     "openai>=2.54,<3",
     "anthropic>=0.125,<1",
-    "google-genai>=2.34",
-    "httpx>=0.28.1",
+    "google-genai>=2.34,<3",
+    "httpx>=0.29.0",
     "requests>=2.34",
     "python-docx>=1.2",
     "mathml2omml>=0.0.2",
@@ -35,13 +35,13 @@ autoexcerpter = "autoexcerpter.__main__:main"
 [project.optional-dependencies]
 dev = [
     "mypy>=2.4",
-    "ruff>=0.17.4",
-    "types-PyYAML>=6.0.12.20261103",
+    "ruff>=0.17.6",
+    "types-PyYAML>=6.0.12.20261122",
     "types-requests>=2.33",
     "pytest>=9.2",
-    "pytest-asyncio>=1.4.1.post1",
+    "pytest-asyncio>=1.5.0",
     "pytest-mock>=3.17",
-    "pytest-cov>=7.0",
+    "pytest-cov>=7.1",
 ]
 
 [tool.pytest.ini_options]
