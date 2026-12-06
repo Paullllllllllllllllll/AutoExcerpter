@@ -150,6 +150,14 @@ class TestGetChatModel:
             get_chat_model(config)
 
             mock_class.assert_called_once()
+            assert mock_class.call_args[1]["vertexai"] is False
+
+    def test_google_model_refuses_vertex(
+        self, mock_api_keys: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
+        with pytest.raises(ValueError, match="Unset GOOGLE_GENAI_USE_VERTEXAI"):
+            get_chat_model(LLMConfig(model="gemini-2.5-flash", provider="google"))
 
     def test_creates_openrouter_model(self, mock_api_keys: None) -> None:
         """Creates OpenRouter model with correct base URL."""

@@ -13,7 +13,8 @@ request and response bodies reach its capture scope as they went over HTTP:
 ``ChatOpenAI`` takes them as ``http_client`` and ``http_async_client``;
 ``ChatAnthropic`` gets copies of its cached SDK clients on hooked httpx2
 clients; ``ChatGoogleGenerativeAI`` passes ``client_args`` to both httpx2
-clients of google-genai, with a transport that keeps async calls on httpx2.
+clients of google-genai, with a transport that keeps async calls on httpx2,
+and always selects the Gemini Developer API.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx2
 
+from autoexcerpter.common.batch import check_google_environment
 from autoexcerpter.common.capture import (
     acapture_response,
     async_capture_hooks,
@@ -284,7 +286,9 @@ def _create_google_model(api_key: str, kwargs: dict[str, Any]) -> BaseChatModel:
             "Install with: pip install langchain-google-genai"
         ) from None
 
+    check_google_environment()
     kwargs["google_api_key"] = api_key
+    kwargs["vertexai"] = False
     kwargs["client_args"] = {
         "transport": EitherTransport(),
         "event_hooks": {"response": [capture_either]},

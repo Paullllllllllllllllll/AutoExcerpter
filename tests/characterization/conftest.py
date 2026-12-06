@@ -27,6 +27,22 @@ PROVIDER_CLASSES = (
 )
 
 
+GOOGLE_ENV = (
+    "GOOGLE_GENAI_API_VERSION",
+    "GOOGLE_GENAI_HTTP_CLIENT",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+    "GOOGLE_GENAI_USE_ENTERPRISE",
+)
+"""google-genai variables that change the recorded Google client kwargs."""
+
+
+@pytest.fixture(autouse=True)
+def google_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clear :data:`GOOGLE_ENV`, so the goldens do not depend on the machine."""
+    for name in GOOGLE_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(autouse=True)
 def fake_llm(monkeypatch: pytest.MonkeyPatch) -> FakeLLM:
     """Replace the provider classes with ``FakeLLM`` stand-ins and return it."""

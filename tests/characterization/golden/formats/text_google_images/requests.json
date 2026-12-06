@@ -503,7 +503,8 @@
         "google_api_key": "<env:GOOGLE_API_KEY>",
         "max_retries": 0,
         "model": "gemini-2.5-flash-lite",
-        "timeout": 900
+        "timeout": 900,
+        "vertexai": false
       },
       "role": "summary"
     },
@@ -522,7 +523,8 @@
         "google_api_key": "<env:GOOGLE_API_KEY>",
         "max_retries": 0,
         "model": "gemini-2.5-flash-lite",
-        "timeout": 900
+        "timeout": 900,
+        "vertexai": false
       },
       "role": "transcription"
     }
