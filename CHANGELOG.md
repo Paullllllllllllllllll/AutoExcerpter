@@ -1,5 +1,8 @@
 # Changelog
 
+- **v1.18.0** (20 December 2026) -- The capability table adds OpenAI's
+  gpt-6.3-astra with the reasoning efforts `low` to `max` and structured outputs but
+  no Flex processing, and the wizard lists it among its model suggestions.
 - **v1.17.1** (6 December 2026) -- The Google clients now state the setup they
   support, the Gemini Developer API with an API key sent through `httpx2`. Batch and
   chat clients pass `vertexai=False`, and both refuse `GOOGLE_GENAI_HTTP_CLIENT=httpx`
