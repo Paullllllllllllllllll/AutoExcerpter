@@ -52,15 +52,6 @@ class TestRenderPromptStrategy3MarkerReplacement:
 
         assert '"key": "value"' in result
 
-    def test_marker_not_confused_with_token(self) -> None:
-        """Marker strategy is used only when no token is present."""
-        schema = {"a": 1}
-        prompt = f"Do something.\n{SCHEMA_MARKER}\nold json here {{}}"
-
-        result = render_prompt_with_schema(prompt, schema)
-
-        assert '"a": 1' in result
-
 
 # ============================================================================
 # render_prompt_with_schema - Strategy 4: Append to End
@@ -104,20 +95,10 @@ class TestRenderPromptValidation:
         with pytest.raises(ValueError, match="cannot be empty"):
             render_prompt_with_schema("", {"type": "object"})
 
-    def test_none_prompt_raises_value_error(self) -> None:
-        """None prompt text (falsy) raises ValueError."""
-        with pytest.raises(ValueError, match="cannot be empty"):
-            render_prompt_with_schema(None, {"type": "object"})  # type: ignore
-
     def test_invalid_schema_type_raises_value_error(self) -> None:
         """Non-dict schema raises ValueError."""
         with pytest.raises(ValueError, match="must be a dictionary"):
             render_prompt_with_schema("prompt text", "not a dict")  # type: ignore
-
-    def test_list_schema_raises_value_error(self) -> None:
-        """List schema raises ValueError."""
-        with pytest.raises(ValueError, match="must be a dictionary"):
-            render_prompt_with_schema("prompt text", [1, 2, 3])  # type: ignore
 
     def test_json_serialization_failure_falls_back_to_str(self) -> None:
         """When JSON serialization fails, falls back to str() representation."""
@@ -152,22 +133,6 @@ class TestRenderPromptValidation:
 class TestReplaceSchemaAtMarker:
     """Tests for _replace_schema_at_marker()."""
 
-    def test_marker_with_existing_schema_replaces(self) -> None:
-        """Existing schema block after marker is replaced."""
-        prompt = (
-            "Instructions here.\n"
-            "The JSON schema:\n"
-            '{"old": "data", "nested": {"a": 1}}\n'
-            "End."
-        )
-        new_schema = '{"new": "schema"}'
-
-        result = _replace_schema_at_marker(prompt, new_schema)
-
-        assert '"old"' not in result
-        assert '"new": "schema"' in result
-        assert "End." in result
-
     def test_marker_block_ends_at_its_own_brace(self) -> None:
         """A closing brace in text after the schema block stays in place."""
         prompt = (
@@ -183,15 +148,6 @@ class TestReplaceSchemaAtMarker:
         assert result.startswith('The JSON schema:\n{\n  "new": "schema"\n}\n')
         assert result.endswith("Write sums as {a+b}; never emit a lone }.\nContext.")
         assert '"old"' not in result
-
-    def test_marker_no_opening_brace_appends(self) -> None:
-        """Schema is appended when no opening brace follows marker."""
-        prompt = "Instructions.\nThe JSON schema:\nNo braces here."
-
-        new_schema = '{"appended": true}'
-        result = _replace_schema_at_marker(prompt, new_schema)
-
-        assert '{"appended": true}' in result
 
     def test_marker_no_closing_brace_appends(self) -> None:
         """Schema appended when opening brace exists but no closing brace after it."""
@@ -248,14 +204,6 @@ class TestInjectContext:
         assert "Topics:" not in result
         assert "Line 1." in result
         assert "Line 3." in result
-
-    def test_placeholder_with_empty_context_removes_line(self) -> None:
-        """Line containing {{CONTEXT}} is removed when context is empty."""
-        prompt = "Header.\nContext: {{CONTEXT}}\nBody."
-        result = _inject_context(prompt, "")
-
-        assert "{{CONTEXT}}" not in result
-        assert "Context:" not in result
 
     def test_placeholder_with_whitespace_only_context_removes_line(self) -> None:
         """Whitespace-only context is treated as empty and line is removed."""

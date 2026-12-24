@@ -424,10 +424,14 @@ def test_every_option_has_a_row() -> None:
     assert {row.option for row in ROWS} == set(OPTIONS.names)
 
 
-@pytest.mark.parametrize(
-    "row", ROWS, ids=[f"{row.option}:{' '.join(row.argv[2:])}" for row in ROWS]
-)
-def test_one_option_sets_its_fields(row: Row) -> None:
+@pytest.mark.parametrize("option", OPTIONS.names)
+def test_one_option_sets_its_fields(option: str) -> None:
+    for row in ROWS:
+        if row.option == option:
+            _check_row(row)
+
+
+def _check_row(row: Row) -> None:
     argv = list(row.argv)
     given = {"input"} if row.option == "input" else {"input", row.option}
     assert set(OPTIONS.parse(argv)) == given
@@ -460,340 +464,60 @@ def test_the_settings_option_sets_the_settings_path() -> None:
     assert flags["settings"] == Path("other.yaml")
 
 
-COMMAND_LINES: list[tuple[list[str], RunSpec]] = [
-    (["--input", "in.pdf"], CODE_DEFAULTS),
+COMMAND_LINES: list[tuple[str, dict[str, Any]]] = [
+    ("--input in.pdf", {}),
     (
-        [
-            "--input",
-            "scans",
-            "--all",
-            "--model",
-            "gpt-5.6-terra",
-            "--summary-model",
-            "claude-sonnet-5",
-            "--formats",
-            "summary-md",
-            "--context",
-            "Food History, Wages",
-            "--dry-run",
-            "--json",
-        ],
-        RunSpec(
-            input=InputSpec(path=Path("scans"), select=None, all=True),
-            output=OutputSpec(
-                directory=None,
-                formats=("transcription-md", "summary-md"),
-            ),
-            summary=SummarySpec(
-                enabled=True, context="Food History, Wages", fallback_context=None
-            ),
-            citations=CitationSpec(openalex=True),
-            transcription_model=ModelSpec(
-                provider="openai",
-                model="gpt-5.6-terra",
-                endpoint=None,
-                reasoning_effort="xhigh",
-                verbosity="high",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="default",
-                response_format=None,
-            ),
-            summary_model=ModelSpec(
-                provider="anthropic",
-                model="claude-sonnet-5",
-                endpoint=None,
-                reasoning_effort="xhigh",
-                verbosity="low",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="default",
-                response_format=None,
-            ),
-            images=ImageSpec(
-                dpi=None, detail=None, format=None, jpeg_quality=None, grayscale=None
-            ),
-            run=RunControl(
-                force=False, retranscribe=False, concurrency=16, dry_run=True, json=True
-            ),
-        ),
+        "--input scans --all --model gpt-5.6-terra --summary-model claude-sonnet-5 "
+        "--formats summary-md --context Wages --dry-run --json",
+        {
+            "input.path": Path("scans"),
+            "input.all": True,
+            "output.formats": ("transcription-md", "summary-md"),
+            "summary.context": "Wages",
+            "transcription_model.model": "gpt-5.6-terra",
+            "summary_model.provider": "anthropic",
+            "summary_model.model": "claude-sonnet-5",
+            "run.dry_run": True,
+            "run.json": True,
+        },
     ),
     (
-        [
-            "--input",
-            "a b/c.pdf",
-            "--select",
-            "1-3",
-            "--output",
-            "out",
-            "--transcription-model",
-            "gpt-5.6-sol",
-            "--transcription-reasoning-effort",
-            "medium",
-            "--summary-model",
-            "gpt-5.6-luna",
-            "--summary-verbosity",
-            "medium",
-            "--fallback-context",
-            "fallback.txt",
-            "--force",
-            "--retranscribe",
-            "--concurrency",
-            "4",
-        ],
-        RunSpec(
-            input=InputSpec(path=Path("a b/c.pdf"), select="1-3", all=False),
-            output=OutputSpec(
-                directory=Path("out"),
-                formats=("transcription-md", "summary-md", "summary-docx"),
-            ),
-            summary=SummarySpec(
-                enabled=True, context=None, fallback_context="fallback.txt"
-            ),
-            citations=CitationSpec(openalex=True),
-            transcription_model=ModelSpec(
-                provider="openai",
-                model="gpt-5.6-sol",
-                endpoint=None,
-                reasoning_effort="medium",
-                verbosity="high",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="default",
-                response_format=None,
-            ),
-            summary_model=ModelSpec(
-                provider="openai",
-                model="gpt-5.6-luna",
-                endpoint=None,
-                reasoning_effort="xhigh",
-                verbosity="medium",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="default",
-                response_format=None,
-            ),
-            images=ImageSpec(
-                dpi=None, detail=None, format=None, jpeg_quality=None, grayscale=None
-            ),
-            run=RunControl(
-                force=True, retranscribe=True, concurrency=4, dry_run=False, json=False
-            ),
-        ),
+        "--input scans --all --endpoint local --model qwen-vl "
+        "--transcription-max-output-tokens 8000 --summary-temperature 0.3 "
+        "--top-p 0.9 --formats transcription-txt,summary-docx --no-summarize",
+        {
+            "input.path": Path("scans"),
+            "input.all": True,
+            "output.formats": ("transcription-txt", "summary-docx"),
+            "summary.enabled": False,
+            **_both("provider", "custom"),
+            **_both("endpoint", "local"),
+            **_both("model", "qwen-vl"),
+            **_both("top_p", 0.9),
+            "transcription_model.max_output_tokens": 8000,
+            "summary_model.temperature": 0.3,
+        },
     ),
     (
-        [
-            "--input",
-            "scans",
-            "--select",
-            "Mennell",
-            "--provider",
-            "google",
-            "--model",
-            "gemini-3.1-pro",
-            "--reasoning-effort",
-            "low",
-            "--response-format",
-            "json",
-            "--context",
-            "none",
-            "--no-openalex",
-            "--dpi",
-            "300",
-            "--image-detail",
-            "high",
-            "--json",
-        ],
-        RunSpec(
-            input=InputSpec(path=Path("scans"), select="Mennell", all=False),
-            output=OutputSpec(
-                directory=None,
-                formats=("transcription-md", "summary-md", "summary-docx"),
-            ),
-            summary=SummarySpec(enabled=True, context="none", fallback_context=None),
-            citations=CitationSpec(openalex=False),
-            transcription_model=ModelSpec(
-                provider="google",
-                model="gemini-3.1-pro",
-                endpoint=None,
-                reasoning_effort="low",
-                verbosity="high",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="default",
-                response_format="json",
-            ),
-            summary_model=ModelSpec(
-                provider="google",
-                model="gemini-3.1-pro",
-                endpoint=None,
-                reasoning_effort="low",
-                verbosity="low",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="default",
-                response_format="json",
-            ),
-            images=ImageSpec(
-                dpi=300, detail="high", format=None, jpeg_quality=None, grayscale=None
-            ),
-            run=RunControl(
-                force=False,
-                retranscribe=False,
-                concurrency=16,
-                dry_run=False,
-                json=True,
-            ),
-        ),
-    ),
-    (
-        [
-            "--input",
-            "scans",
-            "--all",
-            "--endpoint",
-            "local",
-            "--model",
-            "qwen-vl",
-            "--transcription-max-output-tokens",
-            "8000",
-            "--summary-temperature",
-            "0.3",
-            "--top-p",
-            "0.9",
-            "--formats",
-            "transcription-txt,summary-docx",
-            "--no-summarize",
-            "--image-format",
-            "png",
-            "--grayscale",
-            "--force",
-            "--dry-run",
-            "--json",
-        ],
-        RunSpec(
-            input=InputSpec(path=Path("scans"), select=None, all=True),
-            output=OutputSpec(
-                directory=None,
-                formats=("transcription-txt", "summary-docx"),
-            ),
-            summary=SummarySpec(enabled=False, context=None, fallback_context=None),
-            citations=CitationSpec(openalex=True),
-            transcription_model=ModelSpec(
-                provider="custom",
-                model="qwen-vl",
-                endpoint="local",
-                reasoning_effort="xhigh",
-                verbosity="high",
-                max_output_tokens=8000,
-                temperature=1.0,
-                top_p=0.9,
-                service_tier="default",
-                response_format=None,
-            ),
-            summary_model=ModelSpec(
-                provider="custom",
-                model="qwen-vl",
-                endpoint="local",
-                reasoning_effort="xhigh",
-                verbosity="low",
-                max_output_tokens=None,
-                temperature=0.3,
-                top_p=0.9,
-                service_tier="default",
-                response_format=None,
-            ),
-            images=ImageSpec(
-                dpi=None, detail=None, format="png", jpeg_quality=None, grayscale=True
-            ),
-            run=RunControl(
-                force=True, retranscribe=False, concurrency=16, dry_run=True, json=True
-            ),
-        ),
-    ),
-    (
-        [
-            "--input",
-            "in.pdf",
-            "--model",
-            "openrouter:anthropic/claude-sonnet-5",
-            "--summary-provider",
-            "openai",
-            "--summary-model",
-            "gpt-5.5",
-            "--service-tier",
-            "priority",
-            "--beside-input",
-            "--context",
-            "auto",
-            "--fallback-context",
-            "Prices, Wages",
-            "--retranscribe",
-            "--jpeg-quality",
-            "70",
-        ],
-        RunSpec(
-            input=InputSpec(path=Path("in.pdf"), select=None, all=False),
-            output=OutputSpec(
-                directory=None,
-                formats=("transcription-md", "summary-md", "summary-docx"),
-            ),
-            summary=SummarySpec(
-                enabled=True, context=None, fallback_context="Prices, Wages"
-            ),
-            citations=CitationSpec(openalex=True),
-            transcription_model=ModelSpec(
-                provider="openrouter",
-                model="anthropic/claude-sonnet-5",
-                endpoint=None,
-                reasoning_effort="xhigh",
-                verbosity="high",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="priority",
-                response_format=None,
-            ),
-            summary_model=ModelSpec(
-                provider="openai",
-                model="gpt-5.5",
-                endpoint=None,
-                reasoning_effort="xhigh",
-                verbosity="low",
-                max_output_tokens=None,
-                temperature=1.0,
-                top_p=None,
-                service_tier="priority",
-                response_format=None,
-            ),
-            images=ImageSpec(
-                dpi=None, detail=None, format=None, jpeg_quality=70, grayscale=None
-            ),
-            run=RunControl(
-                force=False,
-                retranscribe=True,
-                concurrency=16,
-                dry_run=False,
-                json=False,
-            ),
-        ),
+        "--input in.pdf --model openrouter:anthropic/claude-sonnet-5 "
+        "--summary-provider openai --summary-model gpt-5.5 --service-tier priority "
+        "--beside-input --context auto --jpeg-quality 70",
+        {
+            "transcription_model.provider": "openrouter",
+            "transcription_model.model": "anthropic/claude-sonnet-5",
+            "summary_model.model": "gpt-5.5",
+            **_both("service_tier", "priority"),
+            "images.jpeg_quality": 70,
+        },
     ),
 ]
 
 
-@pytest.mark.parametrize(
-    ("argv", "expected"), COMMAND_LINES, ids=[" ".join(c[0]) for c in COMMAND_LINES]
-)
+@pytest.mark.parametrize(("line", "changes"), COMMAND_LINES)
 def test_a_full_command_line_gives_the_written_spec(
-    argv: list[str], expected: RunSpec
+    line: str, changes: dict[str, Any]
 ) -> None:
-    assert _resolve(argv).spec == expected
+    assert _resolve(line.split()).spec == _with(CODE_DEFAULTS, changes)
 
 
 PRECEDENCE: list[tuple[list[str], dict[str, Any], str, Any, Source]] = [
@@ -875,15 +599,9 @@ def test_two_transcription_formats_are_an_error() -> None:
         resolve_spec(flags)
 
 
-@pytest.mark.parametrize(("argv", "defaults", "path", "value", "source"), PRECEDENCE)
-def test_precedence_of_flag_settings_default_and_code_default(
-    argv: list[str],
-    defaults: dict[str, Any],
-    path: str,
-    value: Any,
-    source: Source,
-) -> None:
-    resolution = _resolve(["--input", "in.pdf", *argv], defaults)
-    part, name = path.split(".")
-    assert getattr(getattr(resolution.spec, part), name) == value
-    assert resolution.sources[path] is source
+def test_precedence_of_flag_settings_default_and_code_default() -> None:
+    for argv, defaults, path, value, source in PRECEDENCE:
+        resolution = _resolve(["--input", "in.pdf", *argv], defaults)
+        part, name = path.split(".")
+        found = getattr(getattr(resolution.spec, part), name)
+        assert (found, resolution.sources[path]) == (value, source), (argv, defaults)

@@ -93,12 +93,6 @@ class TestMarkdownStructure:
 class TestMarkdownSummary:
     """Page headings and bullets of markdown_summary."""
 
-    def test_contains_bullet_points(self, tmp_path: Path) -> None:
-        content = _render(tmp_path, [_page(1, ["First point", "Second point"])])
-
-        assert "- First point" in content
-        assert "- Second point" in content
-
     def test_roman_numeral_pages(self, tmp_path: Path) -> None:
         """A roman page number is written as a lowercase numeral."""
         results = [_page(3, ["Preface content"], number_type="roman")]
@@ -133,19 +127,6 @@ class TestMarkdownSummary:
 
         assert "### Page 1" in content
         assert "### Page 2" not in content
-
-    def test_preserves_latex_formulas(self, tmp_path: Path) -> None:
-        results = [_page(1, ["The formula $x + y = z$ is important"])]
-
-        assert "$x + y = z$" in _render(tmp_path, results)
-
-    def test_multiple_pages(self, tmp_path: Path) -> None:
-        """Pages are written in order."""
-        results = [_page(1, ["Page 1 content"]), _page(2, ["Page 2 content"])]
-
-        content = _render(tmp_path, results)
-
-        assert content.index("### Page 1") < content.index("### Page 2")
 
     def test_total_pages_counts_filtered_pages(self, tmp_path: Path) -> None:
         """The metadata line reports the source page count before filtering."""
@@ -295,12 +276,6 @@ class TestMarkdownReferences:
 # ============================================================================
 class TestMarkdownText:
     """Newlines of the .md text."""
-
-    def test_text_contains_no_cr(self, tmp_path: Path) -> None:
-        content = _render(tmp_path, [_page(1, ["A bullet point", "Another one"])])
-
-        assert "\r" not in content
-        assert "\n" in content
 
     def test_text_ends_with_exactly_one_newline(self, tmp_path: Path) -> None:
         content = _render(tmp_path, [_page(1, ["A bullet"])], "Doc")

@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import ast
+import functools
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-
-import pytest
 
 import autoexcerpter
 
@@ -48,6 +47,7 @@ def _modules() -> dict[str, Path]:
 MODULES = _modules()
 
 
+@functools.cache
 def _tree(name: str) -> ast.Module:
     return ast.parse(MODULES[name].read_text(encoding="utf-8"), str(MODULES[name]))
 
@@ -60,9 +60,10 @@ def _package_of(name: str) -> str:
     return name if _is_package(name) else name.rpartition(".")[0]
 
 
-def _imported_names(name: str) -> Iterator[tuple[str, int]]:
-    """Yield every absolute name imported by module *name*, with its line."""
-    return _imports_in(_tree(name), _package_of(name))
+@functools.cache
+def _imported_names(name: str) -> tuple[tuple[str, int], ...]:
+    """Return every absolute name imported by module *name*, with its line."""
+    return tuple(_imports_in(_tree(name), _package_of(name)))
 
 
 def _imports_in(tree: ast.Module, package: str) -> Iterator[tuple[str, int]]:
@@ -98,6 +99,7 @@ def _internal_target(imported: str) -> str | None:
     return None
 
 
+@functools.cache
 def _module_graph() -> dict[str, set[str]]:
     graph: dict[str, set[str]] = {name: set() for name in MODULES}
     for name in MODULES:
@@ -252,25 +254,24 @@ def test_console_rule_flags_msvcrt_console_functions_only() -> None:
     assert list(_console_uses_in(locking, PACKAGE)) == []
 
 
-@pytest.mark.parametrize(
-    "name", sorted(name for name in MODULES if not _in_front_end(name))
-)
-def test_core_module_has_no_console_io(name: str) -> None:
-    assert list(_console_uses(name)) == []
+def test_core_modules_have_no_console_io() -> None:
+    offenders = [
+        f"{name}: {use}"
+        for name in MODULES
+        if not _in_front_end(name)
+        for use in _console_uses(name)
+    ]
+    assert offenders == []
 
 
 COMMON = f"{PACKAGE}.common"
 
 
-@pytest.mark.parametrize(
-    "name",
-    sorted(n for n in MODULES if n == COMMON or n.startswith(COMMON + ".")),
-)
-def test_common_module_imports_only_common_and_external_packages(
-    name: str,
-) -> None:
+def test_common_modules_import_only_common_and_external_packages() -> None:
     offenders = sorted(
-        f"{imported} at line {line}"
+        f"{name}: {imported} at line {line}"
+        for name in MODULES
+        if name == COMMON or name.startswith(COMMON + ".")
         for imported, line in _imported_names(name)
         if imported.split(".")[0] == PACKAGE
         and not (imported == COMMON or imported.startswith(COMMON + "."))

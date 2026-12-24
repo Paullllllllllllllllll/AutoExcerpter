@@ -1,17 +1,18 @@
 """A reader holding a transaction during a run: the run waits, warns, completes.
 
 When the first page reaches the scripted model, a second thread opens the
-run's database, starts a read transaction and holds it for about 3 s. Under
+run's database, starts a read transaction and holds it for a second. Under
 the rollback journal every commit of the run waits until that read ends. The
 busy timeout and the warning interval are patched short, so the run warns
 while it waits; it must still finish every page without a failed unit.
 
 The second test blocks the run's reads. When the item starts, a reader holds
-a transaction for three busy-timeout cycles and another program's write queues
-behind it; a writer waiting to commit refuses new reads, so the item's first
-read is busy for longer than one busy timeout. The busy timeout and warning
-interval keep the production ratio (1 s and 2 s against 30 s and 60 s); the
-read must wait, warn and finish the item without a failed unit.
+a transaction and another program's write queues behind it; a writer waiting to
+commit refuses new reads. The reader keeps its transaction for several busy
+timeouts from that moment on, so the item's first read is busy for longer than
+one busy timeout. The busy timeout and warning interval keep the production
+ratio (0.15 s and 0.3 s against 30 s and 60 s); the read must wait, warn and
+finish the item without a failed unit.
 """
 
 from __future__ import annotations
@@ -40,10 +41,9 @@ from tests.recording_events import RecordingEvents
 MakePdf = Callable[..., Path]
 
 PAGES = 10
-HOLD_SECONDS = 3.0
-RATIO_BUSY_TIMEOUT = 1.0
-RATIO_WARN_INTERVAL = 2.0
-QUEUED_HOLD_SECONDS = 3 * RATIO_BUSY_TIMEOUT
+HOLD_SECONDS = 1.0
+RATIO_BUSY_TIMEOUT = 0.15
+RATIO_WARN_INTERVAL = 0.3
 OTHER_NOTE = "written by another program"
 
 
@@ -60,14 +60,14 @@ def _plan(pdf: Path, out: Path) -> core.RunPlan:
 
 
 class Reader(threading.Thread):
-    """Hold a read transaction on *db* for *seconds* once started."""
+    """Hold a read transaction on *db* until ``HOLD_SECONDS`` after ``timed``."""
 
-    def __init__(self, db: Path, seconds: float) -> None:
+    def __init__(self, db: Path) -> None:
         super().__init__(daemon=True)
         self.db = db
-        self.seconds = seconds
         self.go = threading.Event()
         self.holding = threading.Event()
+        self.timed = threading.Event()
         self.released_at: float | None = None
         self.error: BaseException | None = None
 
@@ -81,14 +81,15 @@ class Reader(threading.Thread):
                 connection.execute("BEGIN")
                 connection.execute("SELECT count(*) FROM units").fetchone()
                 self.holding.set()
-                time.sleep(self.seconds)
+                self.timed.wait(30)
+                time.sleep(HOLD_SECONDS)
+                self.released_at = time.monotonic()
                 connection.execute("COMMIT")
             finally:
                 connection.close()
         except BaseException as exc:  # noqa: BLE001 - the test asserts on it
             self.error = exc
             self.holding.set()
-        self.released_at = time.monotonic()
 
 
 def _busy_warnings(events: RecordingEvents, db: Path) -> list[str]:
@@ -105,20 +106,20 @@ def test_a_reader_holding_a_transaction_delays_but_never_fails_the_run(
     monkeypatch.setattr(core, "BUSY_WARN_INTERVAL", 0.3)
     out = tmp_path / "out"
     db = out / DATABASE_NAME
-    reader = Reader(db, HOLD_SECONDS)
+    reader = Reader(db)
     reader.start()
 
     def answer(request: FakeRequest) -> Any:
         if not reader.go.is_set():
             reader.go.set()
             assert reader.holding.wait(10)
+            reader.timed.set()
         return TRANSCRIPTION_ANSWER
 
     helpers.install(monkeypatch, [answer])
     run_plan = _plan(make_pdf("doc.pdf", num_pages=PAGES), out)
     events = RecordingEvents()
 
-    started = time.monotonic()
     result = asyncio.run(core.run(run_plan, events))
     finished = time.monotonic()
     reader.join(10)
@@ -126,7 +127,7 @@ def test_a_reader_holding_a_transaction_delays_but_never_fails_the_run(
     assert reader.error is None
     assert reader.released_at is not None
     _busy_warnings(events, db)
-    assert finished - started >= HOLD_SECONDS - 0.5
+    assert finished >= reader.released_at
     assert exit_code_for(failed=result.failed) == ExitCode.OK
     assert (result.complete, result.failed) == (1, 0)
     units = read_rows(db, "units", order_by=["idx"])
@@ -178,9 +179,8 @@ class BlockingEvents(RecordingEvents):
 
     def __init__(self, db: Path) -> None:
         super().__init__()
-        self.reader = Reader(db, QUEUED_HOLD_SECONDS)
+        self.reader = Reader(db)
         self.writer = OtherWriter(db)
-        self.blocked_at: float | None = None
 
     def item_started(self, event: ItemStarted) -> None:
         super().item_started(event)
@@ -192,7 +192,7 @@ class BlockingEvents(RecordingEvents):
         while not _reads_refused(self.reader.db):
             assert time.monotonic() < deadline, "the other write never queued"
             time.sleep(0.01)
-        self.blocked_at = time.monotonic()
+        self.reader.timed.set()
 
 
 def test_a_read_behind_a_queued_write_waits_and_the_item_completes(
@@ -212,8 +212,8 @@ def test_a_read_behind_a_queued_write_waits_and_the_item_completes(
     events.writer.join(10)
 
     assert (events.reader.error, events.writer.error) == (None, None)
-    assert events.blocked_at is not None and events.reader.released_at is not None
-    assert finished - events.blocked_at >= QUEUED_HOLD_SECONDS - 0.5
+    assert events.reader.released_at is not None
+    assert finished >= events.reader.released_at
     _busy_warnings(events, db)
     assert exit_code_for(failed=result.failed) == ExitCode.OK
     assert (result.complete, result.failed) == (1, 0)

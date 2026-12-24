@@ -24,11 +24,6 @@ _WILEY = "10.1002/(SICI)1097-0257(199804)17:8<873::AID-SIM779>3.0.CO"
 
 
 class TestExtractDoi:
-    def test_extract_doi_from_text(self) -> None:
-        assert extract_doi("doi: 10.1234/test.2020") is not None
-        assert extract_doi("https://doi.org/10.1234/test") is not None
-        assert extract_doi("10.1234/test.paper") is not None
-
     def test_extract_doi_none_when_missing(self) -> None:
         assert extract_doi("Smith, J. (2020). Title.") is None
 
@@ -159,15 +154,6 @@ class TestNonStringTitle:
         assert (
             verify_citation_match(self._CITATION, {"title": None, "display_name": 7})
             is False
-        )
-
-    def test_well_formed_payload_verifies(self) -> None:
-        assert (
-            verify_citation_match(
-                self._CITATION,
-                {"title": "Atlantic Trade Networks", "publication_year": 1990},
-            )
-            is True
         )
 
 

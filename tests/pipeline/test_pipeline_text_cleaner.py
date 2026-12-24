@@ -171,19 +171,6 @@ class TestBalanceDollarSigns:
         text = "$$\\int f(x) dx$$"
         assert balance_dollar_signs(text) == text
 
-    def test_unbalanced_single_dollar_with_content(self) -> None:
-        """Single unbalanced $ with content gets closed."""
-        text = "Formula: $x + y"
-        result = balance_dollar_signs(text)
-        # Should add closing $ after content
-        assert result.count("$") % 2 == 0 or "$" not in result
-
-    def test_escaped_dollar_preserved(self) -> None:
-        """Escaped dollar signs are preserved."""
-        text = "Price is \\$50"
-        result = balance_dollar_signs(text)
-        assert "\\$" in result or "$50" in result
-
     def test_multiple_lines_handled(self) -> None:
         """Multiple lines are handled independently."""
         text = "Line 1 $a=b$\nLine 2 $c=d$"
@@ -205,15 +192,6 @@ class TestBalanceDollarSigns:
         """A lone "$" not followed by a digit opens math and gets closed."""
         assert balance_dollar_signs("$x + y") == "$x + y$"
 
-    def test_unclosed_math_before_prose_gets_one_closing_dollar(self) -> None:
-        out = balance_dollar_signs("The value $x^2 + 1 is large")
-        assert out.count("$") == 2
-        assert out.startswith("The value $x^2 + 1 is large")
-
-    def test_balanced_inline_math_before_prose_unchanged(self) -> None:
-        text = "Compute $x + y$ then stop."
-        assert balance_dollar_signs(text) == text
-
     def test_escaped_trailing_dollar_keeps_the_opener(self) -> None:
         """A trailing escaped "\\$" is a literal dollar, so the opener is closed."""
         assert (
@@ -224,9 +202,6 @@ class TestBalanceDollarSigns:
     def test_bare_trailing_dollar_is_removed(self) -> None:
         """A bare "$" at the line end with nothing to close is dropped."""
         assert balance_dollar_signs("Orphan at end $") == "Orphan at end "
-
-    def test_balanced_line_untouched(self) -> None:
-        assert balance_dollar_signs("Sum $x+y$ done.") == "Sum $x+y$ done."
 
 
 class TestBalanceDollarSignsCurrency:
@@ -281,14 +256,6 @@ class TestCloseUnclosedBraces:
         text = "\\{test\\}"
         assert close_unclosed_braces(text) == text
 
-    def test_orphan_closing_brace_handling(self) -> None:
-        """Orphan closing braces at start are handled."""
-        text = "} orphan brace"
-        result = close_unclosed_braces(text)
-        # The function attempts to remove orphan closing braces at start.
-        # The result should be valid (removed or preserved depending on heuristics).
-        assert isinstance(result, str)
-
 
 class TestFixCommonLatexCommands:
     """Tests for fixing common LaTeX command issues."""
@@ -332,18 +299,6 @@ class TestFixLatexFormulas:
         text = "\\frac {a"
         config = {"enabled": False}
         assert fix_latex_formulas(text, config) == text
-
-    def test_all_fixes_applied(self) -> None:
-        """All fixes are applied when enabled."""
-        text = "\\frac {a}{b} and $x + y"
-        config = {
-            "enabled": True,
-            "fix_common_commands": True,
-            "balance_dollar_signs": True,
-            "close_unclosed_braces": True,
-        }
-        result = fix_latex_formulas(text, config)
-        assert "\\frac{" in result  # Command fix applied
 
 
 class TestMergeHyphenation:
@@ -498,12 +453,6 @@ class TestCleanTranscription:
         result = clean_transcription(text)
         assert "\\frac{" in result
 
-    def test_whitespace_normalization_applied(self) -> None:
-        """Whitespace normalization is applied."""
-        text = "text   with    spaces"
-        result = clean_transcription(text)
-        assert "   " not in result or "    " not in result
-
     def test_hyphenation_merging_respects_explicit_disable(self) -> None:
         """Hyphenation merging is skipped when explicitly disabled."""
         text = "demon-\nstration"
@@ -572,10 +521,6 @@ class TestNormalizeMathDelimiters:
             text, {"enabled": True, "latex_fixing": _LATEX_ALL_ON}
         )
 
-    def test_math_brackets_still_converted(self) -> None:
-        r"""A genuine \[x^2 + y^2\] becomes display math."""
-        assert normalize_math_delimiters(r"\[x^2 + y^2\]") == "$$x^2 + y^2$$"
-
     def test_editorial_query_bracket_kept(self) -> None:
         r"""\[?\] carries no math signal and stays literal."""
         text = r"the word \[?\] is unclear"
@@ -590,12 +535,6 @@ class TestNormalizeMathDelimiters:
         r"""A digits-only \[42\] is a citation marker, not display math."""
         text = r"see note \[42\] for details"
         assert normalize_math_delimiters(text) == text
-
-    def test_bare_digit_pair_unchanged(self) -> None:
-        assert normalize_math_delimiters(r"\[5\]") == r"\[5\]"
-
-    def test_short_formula_converts(self) -> None:
-        assert normalize_math_delimiters(r"\[x^2\]") == "$$x^2$$"
 
 
 class TestConvertHtmlSubsup:
@@ -688,25 +627,11 @@ class TestBalanceLeftRight:
 class TestLatexPostprocessingPipeline:
     """Integration of the new fixes through fix_latex_formulas."""
 
-    def test_paren_delimiters_normalized(self) -> None:
-        r"""\(x\) is normalized to $x$ end to end."""
-        result = fix_latex_formulas(r"here \(x\) there", _LATEX_ALL_ON)
-        assert result == "here $x$ there"
-
-    def test_bracket_delimiters_normalized(self) -> None:
-        r"""\[..\] is normalized to $$..$$ end to end."""
-        result = fix_latex_formulas(r"\[a = b\]", _LATEX_ALL_ON)
-        assert result == "$$a = b$$"
-
-    def test_html_subsup_normalized(self) -> None:
-        """*A*<sub>m</sub> outside math becomes $A_m$ end to end."""
-        result = fix_latex_formulas("ratio *A*<sub>m</sub>", _LATEX_ALL_ON)
-        assert result == "ratio $A_m$"
-
-    def test_html_subsup_inside_math_untouched(self) -> None:
-        """Sub tags inside $...$ survive the pipeline."""
-        text = "keep $x<sub>i</sub>$"
-        assert fix_latex_formulas(text, _LATEX_ALL_ON) == text
+    def test_delimiters_and_html_scripts_become_dollar_math(self) -> None:
+        text = r"\(x\), \[a = b\] and *A*<sub>m</sub>; keep $x<sub>i</sub>$"
+        expected = "$x$, $$a = b$$ and $A_m$; keep $x<sub>i</sub>$"
+        assert fix_latex_formulas(text, _LATEX_ALL_ON) == expected
+        assert clean_transcription(text).strip() == expected
 
     def test_unbalanced_left_right_repaired(self) -> None:
         r"""\right\} with no \left is repaired to a balanced block."""

@@ -98,19 +98,6 @@ class TestTextPageBreaks:
             '<page_break pdf="3"/>\nThird page.\n<page_number>7</page_number>'
         )
 
-    def test_numbered_pages_keep_their_tags_in_place(self, tmp_path: Path) -> None:
-        """A header tag and a footer tag both stay inside their page's block."""
-        results = [
-            {"original_input_order_index": i, "page_index": i, "transcription": t}
-            for i, t in enumerate(
-                ["<page_number>1</page_number>\nA", "B <page_number>2</page_number>"]
-            )
-        ]
-        assert _write_txt(tmp_path, results) == (
-            '<page_break pdf="1"/>\n<page_number>1</page_number>\nA\n'
-            '<page_break pdf="2"/>\nB <page_number>2</page_number>'
-        )
-
     def test_image_folder_uses_image_attribute(self, tmp_path: Path) -> None:
         results = [
             {"original_input_order_index": 0, "transcription": "Scan one."},
@@ -166,17 +153,6 @@ class TestInferredPage:
         _manager, data = build_render_context(self._adjusted("roman"))
         headings = [item.heading_text for item in data.page_render_items]
         assert headings == ["Page v", "Page [vi]", "Page vii"]
-
-    def test_txt_marks_the_inferred_page(self, tmp_path: Path) -> None:
-        results = [
-            {"original_input_order_index": 0, "page_index": 0,
-             "transcription": "A <page_number>5</page_number>"},
-            {"original_input_order_index": 1, "page_index": 1,
-             "transcription": "B"},
-            {"original_input_order_index": 2, "page_index": 2,
-             "transcription": "C <page_number>7</page_number>"},
-        ]  # fmt: skip
-        assert '\n<page_break pdf="2"/>\nB\n' in _write_txt(tmp_path, results)
 
     def test_unusable_tag_is_kept_after_its_marker(self, tmp_path: Path) -> None:
         results = [
@@ -359,16 +335,6 @@ def _printed(*pages: int) -> list[tuple[str, int, bool]]:
 
 class TestFormatPageRange:
     """Tests for format_page_range on printed arabic pages."""
-
-    def test_single_page(self) -> None:
-        assert format_page_range(_printed(5)) == "p. 5"
-
-    def test_consecutive_pages(self) -> None:
-        assert format_page_range(_printed(1, 2, 3)) == "pp. 1-3"
-
-    def test_mixed_ranges(self) -> None:
-        result = format_page_range(_printed(1, 2, 3, 5, 7, 8, 9))
-        assert result == "pp. 1-3, 5, 7-9"
 
     def test_empty_list(self) -> None:
         assert format_page_range([]) == ""

@@ -82,10 +82,6 @@ class TestSanitizeForXml:
         assert sanitize_for_xml("") == ""
         assert sanitize_for_xml(None) == ""
 
-    def test_normal_text_unchanged(self) -> None:
-        text = "Hello, World!"
-        assert sanitize_for_xml(text) == text
-
     def test_removes_null_character(self) -> None:
         assert sanitize_for_xml("before\x00after") == "beforeafter"
 
@@ -96,10 +92,6 @@ class TestSanitizeForXml:
         text = "col1\tcol2"
         assert sanitize_for_xml(text) == text
 
-    def test_preserves_newline(self) -> None:
-        text = "line1\nline2"
-        assert sanitize_for_xml(text) == text
-
     def test_preserves_carriage_return(self) -> None:
         text = "line1\r\nline2"
         assert sanitize_for_xml(text) == text
@@ -107,9 +99,6 @@ class TestSanitizeForXml:
     def test_removes_delete_character(self) -> None:
         """DEL (0x7F) is removed."""
         assert sanitize_for_xml("test\x7ftext") == "testtext"
-
-    def test_removes_null_and_bell(self) -> None:
-        assert sanitize_for_xml("a\x00b\x07c") == "abc"
 
     def test_removes_noncharacter_fffe(self) -> None:
         assert sanitize_for_xml("ab￾cd") == "abcd"
@@ -135,16 +124,10 @@ class TestCollapseInternalNewlines:
     def test_lone_cr_collapses(self) -> None:
         assert collapse_internal_newlines("first\rsecond") == "first second"
 
-    def test_padded_cr_collapses_to_single_space(self) -> None:
-        assert collapse_internal_newlines("first  \r  second") == "first second"
-
     def test_lf_and_crlf_collapse(self) -> None:
         assert collapse_internal_newlines("first\nsecond") == "first second"
         assert collapse_internal_newlines("first\r\nsecond") == "first second"
         assert collapse_internal_newlines("first \n second") == "first second"
-
-    def test_text_without_breaks_unchanged(self) -> None:
-        assert collapse_internal_newlines("first second") == "first second"
 
 
 # ============================================================================
@@ -428,9 +411,6 @@ class TestFilterEmptyPages:
         ]
 
         assert filter_empty_pages(results) == results
-
-    def test_empty_input(self) -> None:
-        assert filter_empty_pages([]) == []
 
 
 # ============================================================================

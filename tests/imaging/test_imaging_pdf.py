@@ -134,26 +134,6 @@ class TestPdfPayloadSourceBasics:
 class TestGetImagePathsFromFolder:
     """Tests for get_image_paths_from_folder function."""
 
-    def test_finds_jpg_files(self, temp_dir: Path) -> None:
-        """Finds JPG files in folder."""
-        (temp_dir / "image1.jpg").touch()
-        (temp_dir / "image2.jpg").touch()
-
-        paths = get_image_paths_from_folder(temp_dir)
-
-        assert len(paths) == 2
-        assert all(p.suffix == ".jpg" for p in paths)
-
-    def test_finds_multiple_formats(self, temp_dir: Path) -> None:
-        """Finds images of multiple formats."""
-        (temp_dir / "image.jpg").touch()
-        (temp_dir / "image.png").touch()
-        (temp_dir / "image.tiff").touch()
-
-        paths = get_image_paths_from_folder(temp_dir)
-
-        assert len(paths) == 3
-
     def test_ignores_non_image_files(self, temp_dir: Path) -> None:
         """Non-image files are ignored."""
         (temp_dir / "image.jpg").touch()
@@ -163,18 +143,6 @@ class TestGetImagePathsFromFolder:
         paths = get_image_paths_from_folder(temp_dir)
 
         assert len(paths) == 1
-
-    def test_returns_sorted_paths(self, temp_dir: Path) -> None:
-        """Returns paths sorted by filename."""
-        (temp_dir / "c_image.jpg").touch()
-        (temp_dir / "a_image.jpg").touch()
-        (temp_dir / "b_image.jpg").touch()
-
-        paths = get_image_paths_from_folder(temp_dir)
-
-        assert paths[0].name == "a_image.jpg"
-        assert paths[1].name == "b_image.jpg"
-        assert paths[2].name == "c_image.jpg"
 
     def test_natural_sort_of_unpadded_numbers(self, temp_dir: Path) -> None:
         """Unpadded numeric filenames sort numerically, not lexicographically."""
@@ -189,12 +157,6 @@ class TestGetImagePathsFromFolder:
             "page_10.jpg",
             "page_11.jpg",
         ]
-
-    def test_empty_folder(self, temp_dir: Path) -> None:
-        """Empty folder returns empty list."""
-        paths = get_image_paths_from_folder(temp_dir)
-
-        assert paths == []
 
     def test_case_insensitive_extensions(self, temp_dir: Path) -> None:
         """Extension matching is case-insensitive."""

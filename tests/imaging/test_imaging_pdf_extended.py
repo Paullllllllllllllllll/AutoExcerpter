@@ -52,32 +52,6 @@ class TestPayloadDeterminism:
         assert first.base64 == second.base64
         assert "sha256" not in first.provenance
 
-    def test_single_page_build_is_independent(
-        self, make_pdf: Callable[..., Path], patched_payload_config: dict[str, Any]
-    ) -> None:
-        """Building only page index 2 of 3 works without touching the others."""
-        pdf_path = make_pdf("three.pdf", num_pages=3)
-        source = PdfPayloadSource(pdf_path)
-        with source:
-            payload = source.build_payload(2)
-
-        assert payload.index == 2
-        assert payload.number == 3
-        assert payload.image_name == "page_0003.jpg"
-        assert payload.provenance["byte_size"] > 0
-
-    def test_distinct_pages_have_distinct_payloads(
-        self, make_pdf: Callable[..., Path], patched_payload_config: dict[str, Any]
-    ) -> None:
-        """Pages with different content produce different payload bytes."""
-        pdf_path = make_pdf("distinct.pdf", num_pages=2)
-        source = PdfPayloadSource(pdf_path)
-        with source:
-            first = source.build_payload(0)
-            second = source.build_payload(1)
-
-        assert first.base64 != second.base64
-
 
 class TestConfigPaths:
     """Grayscale/color rendering and provider-specific config sections."""

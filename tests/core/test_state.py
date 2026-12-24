@@ -59,3 +59,7 @@ def test_a_failed_replace_is_retried(
 def test_no_temp_file_left_behind(tmp_path: Path) -> None:
     state_mod.write_json_atomic(tmp_path / "state.json", {"a": 1})
     assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_the_default_state_directory_lies_in_the_home_directory() -> None:
+    assert state_mod.get_state_dir() == Path.home() / ".autoexcerpter"

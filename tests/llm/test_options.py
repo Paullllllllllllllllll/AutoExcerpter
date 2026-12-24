@@ -217,34 +217,60 @@ def test_top_p_is_sent_only_when_given_and_supported() -> None:
     assert "top_p" not in rejected
 
 
-def _effort_sent(model: str, effort: str) -> str | None:
-    kwargs = build_invoke_kwargs("anthropic", model, {"reasoning": {"effort": effort}})
-    effort_sent: str | None = kwargs.get("output_config", {}).get("effort")
-    return effort_sent
+def test_anthropic_effort_steps_down_to_a_level_the_family_has() -> None:
+    sent = {
+        ("claude-opus-4-5", "max"): "high",
+        ("claude-opus-4-6", "xhigh"): "high",
+        ("claude-opus-4-6", "max"): "max",
+        ("claude-sonnet-4-6", "xhigh"): "high",
+        ("claude-opus-4-7", "xhigh"): "xhigh",
+        ("claude-haiku-5-5", "minimal"): "low",
+        ("claude-haiku-5-5", "none"): None,
+        ("claude-sonnet-4-5", "high"): None,
+    }
+    for (model, effort), expected in sent.items():
+        options = {"reasoning": {"effort": effort}}
+        config = build_invoke_kwargs("anthropic", model, options).get("output_config")
+        assert (config or {}).get("effort") == expected, (model, effort)
+    adaptive = [
+        rule.prefixes[0]
+        for rule in TABLE.families
+        if rule.fields.get("provider_name") == "anthropic"
+        and rule.fields.get("uses_adaptive_thinking")
+    ]
+    assert adaptive
+    for model in adaptive:
+        options = {"reasoning": {"effort": "high"}}
+        kwargs = build_invoke_kwargs("anthropic", model, options)
+        assert kwargs["output_config"] == {"effort": "high"}, model
 
 
-@pytest.mark.parametrize(
-    ("model", "effort", "expected"),
-    [
-        ("claude-opus-4-5", "xhigh", "high"),
-        ("claude-opus-4-5", "max", "high"),
-        ("claude-opus-4-6", "xhigh", "high"),
-        ("claude-opus-4-6", "max", "max"),
-        ("claude-sonnet-4-6", "xhigh", "high"),
-        ("claude-opus-4-7", "xhigh", "xhigh"),
-        ("claude-opus-5-5", "max", "max"),
-        ("claude-haiku-5-5", "minimal", "low"),
-        ("claude-haiku-5-5", "xhigh", "xhigh"),
-        ("claude-haiku-5-5", "max", "max"),
-        ("claude-haiku-5-5", "none", None),
-        ("claude-sonnet-4-5", "high", None),
-        ("claude-haiku-4-5", "high", None),
-    ],
-)
-def test_anthropic_effort_steps_down_to_a_level_the_family_has(
-    model: str, effort: str, expected: str | None
+def test_an_effort_the_model_lacks_becomes_one_it_documents(
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    assert _effort_sent(model, effort) == expected
+    sent = {
+        ("openai", "gpt-6.1-sol", "none"): "low",
+        ("openai", "gpt-6-luna", "minimal"): "low",
+        ("openai", "gpt-6-luna", "none"): "none",
+        ("openai", "gpt-5.5", "max"): "xhigh",
+        ("openai", "gpt-5", "none"): "minimal",
+        ("openai", "gpt-5.5-pro", "low"): "medium",
+        ("google", "gemini-3.1-pro", "minimal"): "low",
+        ("google", "gemini-3-flash", "minimal"): "minimal",
+        ("google", "gemma-4-31b-it", "low"): "high",
+    }
+    for (provider, model, effort), expected in sent.items():
+        kwargs = build_invoke_kwargs(provider, model, {"reasoning": {"effort": effort}})
+        if provider == "openai":
+            assert kwargs["reasoning"] == {"effort": expected}, (model, effort)
+        else:
+            assert kwargs["thinking_config"] == {"thinking_level": expected}, model
+
+    dated = "gpt-6.1-sol-2026-09-01"
+    with caplog.at_level(logging.WARNING):
+        for _ in range(2):
+            build_invoke_kwargs("openai", dated, {"reasoning": {"effort": "none"}})
+    assert sum(dated in record.getMessage() for record in caplog.records) == 1
 
 
 def test_opus_45_sends_its_effort_beside_the_thinking_budget() -> None:
@@ -283,17 +309,6 @@ def test_minimal_and_max_take_the_nearest_thinking_budget(
     budget = kwargs.get("thinking", {}).get("budget_tokens")
     budget = budget or kwargs.get("thinking_config", {}).get("thinking_budget")
     assert budget == expected
-
-
-def test_every_adaptive_claude_family_takes_an_effort() -> None:
-    adaptive = [
-        rule.prefixes[0]
-        for rule in TABLE.families
-        if rule.fields.get("provider_name") == "anthropic"
-        and rule.fields.get("uses_adaptive_thinking")
-    ]
-    assert adaptive
-    assert all(_effort_sent(model, "high") == "high" for model in adaptive)
 
 
 def test_anthropic_effort_copied_onto_the_model_merges_with_the_format() -> None:

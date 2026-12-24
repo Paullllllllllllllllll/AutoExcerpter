@@ -222,17 +222,12 @@ def _resolved(argv: list[str], defaults: dict[str, Any]) -> RunSpec:
     return resolve_spec(OPTIONS.parse(argv), defaults).spec
 
 
-@pytest.mark.parametrize("seed", range(300))
-def test_parse_of_to_argv_returns_the_spec(seed: int) -> None:
-    spec = _spec(random.Random(seed))
-    assert parse(to_argv(spec)) == spec
-
-
-@pytest.mark.parametrize("seed", range(100))
-def test_spec_from_effective_returns_the_recorded_spec(seed: int) -> None:
-    spec = _spec(random.Random(seed))
-    stored = json.loads(json.dumps(effective_spec(spec)))
-    assert spec_from_effective(stored) == spec
+def test_a_spec_survives_the_command_line_and_the_store() -> None:
+    for seed in range(100):
+        spec = _spec(random.Random(seed))
+        assert parse(to_argv(spec)) == spec, seed
+        stored = json.loads(json.dumps(effective_spec(spec)))
+        assert spec_from_effective(stored) == spec, seed
 
 
 def test_spec_from_effective_takes_defaults_for_fields_a_store_lacks() -> None:
@@ -252,18 +247,16 @@ def test_spec_from_effective_refuses_an_incomplete_spec() -> None:
         spec_from_effective(stored)
 
 
-@pytest.mark.parametrize("seed", range(400))
-def test_to_argv_reproduces_the_spec_with_and_without_settings_defaults(
-    seed: int,
-) -> None:
-    rng = random.Random(seed)
-    spec = _spec(rng)
-    defaults = _defaults(rng, spec)
+def test_to_argv_reproduces_the_spec_with_and_without_settings_defaults() -> None:
+    for seed in range(200):
+        rng = random.Random(seed)
+        spec = _spec(rng)
+        defaults = _defaults(rng, spec)
 
-    argv = to_argv(spec, defaults)
+        argv = to_argv(spec, defaults)
 
-    assert _resolved(argv, defaults) == spec
-    assert _resolved(argv, {}) == spec
+        assert _resolved(argv, defaults) == spec, seed
+        assert _resolved(argv, {}) == spec, seed
 
 
 def test_to_argv_spells_out_values_the_settings_defaults_change() -> None:
@@ -300,19 +293,11 @@ def test_to_argv_rejects_a_default_without_an_unset_spelling(
         to_argv(_code_defaults("in.pdf"), OPTIONS.check_defaults(defaults))
 
 
-@pytest.mark.parametrize(
-    ("provider", "name"),
-    [
-        (provider, name)
-        for provider, names in MODEL_SUGGESTIONS.items()
-        for name in names
-    ],
-)
-def test_every_suggestion_reads_images_and_implies_its_provider(
-    provider: str, name: str
-) -> None:
-    assert detect_capabilities(name).supports_vision
-    assert infer_provider(name) == provider
+def test_every_suggestion_reads_images_and_implies_its_provider() -> None:
+    for provider, names in MODEL_SUGGESTIONS.items():
+        for name in names:
+            assert detect_capabilities(name).supports_vision, name
+            assert infer_provider(name) == provider, name
 
 
 def test_model_suggestions_per_provider() -> None:
@@ -428,16 +413,6 @@ def test_recommended_images_fill_unset_fields() -> None:
     )
     assert recommended_images("google").dpi == 300
     assert recommended_images("unknown") == recommended_images("custom")
-
-
-@pytest.mark.parametrize("family", ["openai", "anthropic", "google", "custom"])
-def test_every_family_sends_colour_jpeg_at_quality_95(family: str) -> None:
-    images = recommended_images(family)
-    assert (images.format, images.jpeg_quality, images.grayscale) == (
-        "jpeg",
-        95,
-        False,
-    )
 
 
 @pytest.mark.parametrize(

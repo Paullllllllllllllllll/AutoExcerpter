@@ -1,24 +1,14 @@
-"""Pytest fixtures and configuration for AutoExcerpter tests.
+"""Fixtures and builders of the AutoExcerpter tests.
 
-The session is hermetic. ``pytest_configure`` strips provider keys from the
-environment and points the home directories at a temp dir. The autouse
-``_hermetic`` fixture then redirects every per-user path into ``tmp_path``
-(the default settings file included, so a real ``config/settings.yaml`` is
-never read), blocks non-loopback connections and launches of the tool itself,
-and fails any test that writes outside the pytest base temp directory.
-AutoExcerpter writes no log files, so there is no logs directory to redirect.
+``tests/common/harness.py`` isolates the session and every test; the autouse
+``_hermetic`` fixture installs it.
 """
 
 from __future__ import annotations
 
 import contextlib
 import dataclasses
-import logging
 import os
-import socket
-import subprocess
-import sys
-import tempfile
 from collections.abc import Callable, Generator, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -27,222 +17,65 @@ from unittest.mock import patch
 import pymupdf
 import pytest
 
-from autoexcerpter.common import testing
-from autoexcerpter.common.testing import (
-    XDG_VARS,
-    LaunchEntry,
-    WriteGuard,
-    home_env,
-    is_loopback_address,
-    reuse_ssl_contexts,
-)
+from autoexcerpter.common.testing import WriteGuard
 from autoexcerpter.settings import Settings
 from autoexcerpter.spec import RunSpec, resolve_spec
+from tests.common.harness import Harness, commit_without_the_disk
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+HARNESS = Harness("autoexcerpter", secret_prefixes=("OPENALEX_",))
 
-SECRET_PREFIXES = ("OPENALEX_",)
-LAUNCH_ENTRY = LaunchEntry(
-    programs=("autoexcerpter",),
-    scripts=("main/excerpt.py",),
-    modules=("autoexcerpter", "main.excerpt"),
-)
-
-_SESSION_ENV_BACKUP: dict[str, str | None] = {}
 
 __all__ = [
+    "HARNESS",
     "PROJECT_ROOT",
-    "NetworkBlockedError",
-    "ToolLaunchRefusedError",
     "WriteGuard",
-    "home_env",
     "image_config",
-    "is_loopback_address",
-    "is_secret_env_var",
-    "launches_tool",
     "make_settings",
     "make_spec",
 ]
 
 
-class NetworkBlockedError(RuntimeError):
-    """Raised when a test connects to a non-loopback address."""
-
-
-class ToolLaunchRefusedError(RuntimeError):
-    """Raised when a test launches the AutoExcerpter entry point."""
-
-
 # ============================================================================
-# Session setup
+# Per-test isolation (autouse)
 # ============================================================================
-def is_secret_env_var(name: str) -> bool:
-    """Return True for variables that may hold a provider or OpenAlex key."""
-    return testing.is_secret_env_var(name, SECRET_PREFIXES)
-
-
-def _session_home(config: pytest.Config) -> Path:
-    factory: pytest.TempPathFactory | None = getattr(config, "_tmp_path_factory", None)
-    if factory is not None:
-        return factory.mktemp("session-home")
-    return Path(tempfile.mkdtemp(prefix="autoexcerpter-tests-"))
-
-
-def _set_session_env(name: str, value: str | None) -> None:
-    _SESSION_ENV_BACKUP.setdefault(name, os.environ.get(name))
-    if value is None:
-        os.environ.pop(name, None)
-    else:
-        os.environ[name] = value
-
-
 @pytest.hookimpl(trylast=True)
 def pytest_configure(config: pytest.Config) -> None:
-    """Drop the key and heartbeat variables and redirect the home dirs."""
-    for name in [name for name in os.environ if is_secret_env_var(name)]:
-        _set_session_env(name, None)
-    _set_session_env("CHRONO_HEARTBEAT_FILE", None)
-    session_home = _session_home(config)
-    env = home_env(session_home)
-    xdg_names = {*XDG_VARS, *(n for n in os.environ if n.startswith("XDG_"))}
-    env.update(dict.fromkeys(xdg_names, str(session_home)))
-    for name, value in env.items():
-        _set_session_env(name, value)
-    reuse_ssl_contexts()
-    _install_write_guard()
+    """Isolate the session from the machine it runs on."""
+    HARNESS.configure(config)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     """Restore the environment changed in ``pytest_configure``."""
-    for name, value in _SESSION_ENV_BACKUP.items():
-        if value is None:
-            os.environ.pop(name, None)
-        else:
-            os.environ[name] = value
-    _SESSION_ENV_BACKUP.clear()
+    HARNESS.unconfigure()
 
 
-# ============================================================================
-# Write guard
-# ============================================================================
-_WRITE_GUARD = WriteGuard()
-_WRITE_GUARD_INSTALLED = False
-
-
-def _install_write_guard() -> None:
-    global _WRITE_GUARD_INSTALLED
-    if not _WRITE_GUARD_INSTALLED:
-        sys.addaudithook(_WRITE_GUARD.audit)
-        _WRITE_GUARD_INSTALLED = True
-
-
-# ============================================================================
-# Network and launch guards
-# ============================================================================
-def launches_tool(args: Any, executable: Any = None) -> bool:
-    """Return True when a Popen argv would start the AutoExcerpter entry point."""
-    return testing.launches_entry(args, executable, LAUNCH_ENTRY)
-
-
-def _guard_network_and_launches(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_connect = socket.socket.connect
-    real_connect_ex = socket.socket.connect_ex
-    real_getaddrinfo = socket.getaddrinfo
-    real_popen_init = subprocess.Popen.__init__
-
-    def getaddrinfo(host: Any, port: Any, *a: Any, **kw: Any) -> Any:
-        # asyncio's Windows proactor loop connects through ConnectEx, which
-        # bypasses socket.connect; every connection still resolves its host here.
-        name = host.decode() if isinstance(host, bytes) else host
-        if name not in (None, "localhost") and not is_loopback_address((name, 0)):
-            raise NetworkBlockedError(f"Network access blocked in tests: {host}")
-        return real_getaddrinfo(host, port, *a, **kw)
-
-    def connect(sock: socket.socket, address: Any) -> None:
-        if not is_loopback_address(address):
-            raise NetworkBlockedError(f"Network access blocked in tests: {address}")
-        real_connect(sock, address)
-
-    def connect_ex(sock: socket.socket, address: Any) -> int:
-        if not is_loopback_address(address):
-            raise NetworkBlockedError(f"Network access blocked in tests: {address}")
-        return real_connect_ex(sock, address)
-
-    def popen_init(self: subprocess.Popen[Any], args: Any, *a: Any, **kw: Any) -> None:
-        executable = kw.get("executable", a[1] if len(a) > 1 else None)
-        if launches_tool(args, executable):
-            raise ToolLaunchRefusedError(
-                f"Tests must not launch AutoExcerpter as a subprocess: {args!r}"
-            )
-        real_popen_init(self, args, *a, **kw)
-
-    monkeypatch.setattr(socket.socket, "connect", connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
-    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
-    monkeypatch.setattr(subprocess.Popen, "__init__", popen_init)
-
-
-def _restore_root_logger(handlers: list[logging.Handler], level: int) -> None:
-    """Drop root handlers a test added and reset the root level.
-
-    Pytest's own capture handlers are swapped per test phase and left alone.
-    """
-    root = logging.getLogger()
-    for handler in list(root.handlers):
-        if handler in handlers or type(handler).__module__.startswith("_pytest"):
-            continue
-        root.removeHandler(handler)
-    root.setLevel(level)
-
-
-# ============================================================================
-# Per-test isolation (autouse)
-# ============================================================================
 @pytest.fixture(autouse=True)
 def _hermetic(
     tmp_path: Path,
     tmp_path_factory: pytest.TempPathFactory,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[WriteGuard]:
-    """Redirect per-user state into ``tmp_path`` and guard writes and network."""
-    import autoexcerpter.settings as settings_module
-
-    home = tmp_path / "home"
-    home.mkdir()
-    for name, value in home_env(home).items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.setattr(tempfile, "tempdir", str(home))
-
-    monkeypatch.setattr(
-        settings_module,
-        "DEFAULT_SETTINGS_PATH",
-        tmp_path / "config" / "settings.yaml",
-    )
-
-    _guard_network_and_launches(monkeypatch)
-
-    root_logger = logging.getLogger()
-    root_handlers = list(root_logger.handlers)
-    root_level = root_logger.level
-
-    _WRITE_GUARD.start([tmp_path_factory.getbasetemp()])
-    try:
-        yield _WRITE_GUARD
-    finally:
-        leaked = _WRITE_GUARD.stop()
-        _restore_root_logger(root_handlers, root_level)
-    if leaked:
-        listing = "\n  ".join(leaked)
-        pytest.fail(
-            f"Test wrote outside the pytest temp directory:\n  {listing}",
-            pytrace=False,
-        )
+    """Isolate the test and fail it when it writes outside the temp folder."""
+    with HARNESS.isolate(
+        tmp_path, tmp_path_factory.getbasetemp(), monkeypatch
+    ) as guard:
+        yield guard
 
 
 @pytest.fixture
 def write_guard(_hermetic: WriteGuard) -> WriteGuard:
     """Return the write guard so a test can consume expected violations."""
     return _hermetic
+
+
+@pytest.fixture(autouse=True)
+def _fast_commits(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Skip the disk in commits; ``tests/common`` tests the real settings."""
+    if "common" not in request.path.parts:
+        commit_without_the_disk(monkeypatch)
 
 
 # ============================================================================

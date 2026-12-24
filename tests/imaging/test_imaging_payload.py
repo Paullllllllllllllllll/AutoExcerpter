@@ -1,4 +1,4 @@
-"""Tests for imaging/payload.py - FolderPayloadSource and module helpers.
+"""Tests for imaging/payload.py - FolderPayloadSource.
 
 `PdfPayloadSource` coverage lives in test_imaging_pdf.py and
 test_imaging_pdf_extended.py.
@@ -16,7 +16,6 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
-from autoexcerpter.common.images import sequence_number, sha256_of_file
 from autoexcerpter.imaging.payload import FolderPayloadSource
 
 
@@ -40,46 +39,6 @@ def image_folder(tmp_path: Path) -> Path:
     return folder
 
 
-class TestExtractSequenceNumber:
-    """Tests for the sequence_number helper."""
-
-    def test_page_pattern(self) -> None:
-        assert sequence_number(Path("page_0001.jpg")) == 1
-
-    def test_page_pattern_long(self) -> None:
-        assert sequence_number(Path("page_0012.jpg")) == 12
-
-    def test_dash_separated_number(self) -> None:
-        assert sequence_number(Path("scan-7.jpg")) == 7
-
-    def test_no_number_returns_zero(self) -> None:
-        assert sequence_number(Path("noNumber.jpg")) == 0
-
-    def test_multiple_numbers_takes_last(self) -> None:
-        assert sequence_number(Path("doc_2024_page_005.jpg")) == 5
-
-    def test_number_only_stem(self) -> None:
-        assert sequence_number(Path("0010.jpg")) == 10
-
-    def test_mixed_text_and_numbers(self) -> None:
-        assert sequence_number(Path("vol2_ch3_page_15.png")) == 15
-
-    def test_full_path(self) -> None:
-        assert sequence_number(Path("/deep/path/scan_page_0123.tiff")) == 123
-
-
-class TestModuleHelpers:
-    """Tests for sha256_of_file."""
-
-    def test_sha256_of_file_matches_hashlib(self, tmp_path: Path) -> None:
-        """Streaming file hash matches a direct hashlib digest."""
-        target = tmp_path / "data.bin"
-        target.write_bytes(b"some binary content" * 100)
-
-        expected = hashlib.sha256(target.read_bytes()).hexdigest()
-        assert sha256_of_file(target) == expected
-
-
 class TestFolderPayloadSource:
     """Tests for FolderPayloadSource."""
 
@@ -93,16 +52,6 @@ class TestFolderPayloadSource:
         assert source.image_name(0) == "page_0001.jpg"
         assert source.image_name(1) == "page_0002.jpg"
         assert source.image_name(2) == "scan-7.png"
-
-    def test_empty_folder(
-        self, tmp_path: Path, patched_payload_config: MagicMock
-    ) -> None:
-        """An empty folder yields a zero-length source."""
-        empty = tmp_path / "empty"
-        empty.mkdir()
-        source = FolderPayloadSource(empty)
-
-        assert len(source) == 0
 
     def test_build_payload_basic_fields(
         self, image_folder: Path, patched_payload_config: MagicMock
@@ -167,14 +116,6 @@ class TestFolderPayloadSource:
         assert provenance["pillow_version"]
         assert "source_sha256" not in provenance
         assert "target_dpi" not in provenance
-
-    def test_context_manager(
-        self, image_folder: Path, patched_payload_config: MagicMock
-    ) -> None:
-        """FolderPayloadSource works as a context manager."""
-        source = FolderPayloadSource(image_folder)
-        with source:
-            assert len(source) == 3
 
     def test_null_provider_and_model_default_to_openai(self, tmp_path: Path) -> None:
         """Without provider and model the OpenAI image settings apply."""

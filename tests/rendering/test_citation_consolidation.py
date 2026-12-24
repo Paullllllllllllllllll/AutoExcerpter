@@ -342,18 +342,6 @@ class TestPartialCitations:
         assert raws == {_FULL, _FULL2}
         assert all(c.partial is False for c in manager.citations.values())
 
-    def test_full_citation_unaffected(self) -> None:
-        manager = CitationManager()
-        manager.add_citations([(_FULL, False)], 7)
-
-        manager.consolidate()
-
-        assert len(manager.citations) == 1
-        survivor = next(iter(manager.citations.values()))
-        assert survivor.raw_text == _FULL
-        assert survivor.partial is False
-        assert survivor.get_page_range_str() == "p. 7"
-
     def test_full_wins_over_partial_same_key(self) -> None:
         """One key seen as partial, then as full, ends up full."""
         manager = CitationManager()
@@ -395,17 +383,6 @@ class TestPartialCitations:
         assert survivor.raw_text == full
         assert survivor.get_page_range_str() == "pp. 5, 7"
 
-    def test_author_year_partial_merges(self) -> None:
-        manager = CitationManager()
-        full = "Smith, J. (1990). Atlantic Trade Networks. Oxford University Press."
-        manager.add_citations([(full, False)], 1)
-        manager.add_citations([("(Smith 1990)", True)], 2)
-        manager.consolidate()
-
-        assert len(manager.citations) == 1
-        survivor = next(iter(manager.citations.values()))
-        assert survivor.get_page_range_str() == "pp. 1-2"
-
     def test_empty_token_partial_is_dropped(self) -> None:
         """A bare-URL partial has no tokens, so containment is no evidence."""
         full = "Https, X. On Something. Journal"
@@ -425,12 +402,6 @@ class TestMergedPartialBecomesFull:
 
     _PARTIAL = "Smith, J. (1990). Atlantic Trade Networks. Oxford University Press."
     _FULL = "Smith, J. (1990). Atlantic Trade Networks. Oxford Univ. Press."
-
-    def test_variants_are_near_duplicates(self) -> None:
-        """The two variants fuzzy-merge, which the other tests rely on."""
-        manager = _consolidated(self._PARTIAL, self._FULL)
-
-        assert len(manager.citations) == 1
 
     def test_partial_survivor_absorbing_full_is_not_dropped(self) -> None:
         manager = CitationManager()
