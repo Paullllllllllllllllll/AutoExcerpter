@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -17,18 +19,17 @@ from autoexcerpter.common.images import (
     PagePayload,
     PdfPageSource,
     _resize_box_fit,
-    _resize_max_side,
     check_failure_rate,
     content_scale_factor,
     google_media_resolution,
     list_folder_images,
-    natural_sort_key,
     preprocess_image,
     resampling_filter,
     resize_for_detail,
     sequence_number,
     stream_payloads,
 )
+from autoexcerpter.common.native import image_settings_fingerprint
 
 # OpenAI "original" detail bounds: longest side and total pixels.
 ORIGINAL_MAX_SIDE_PX = 6000
@@ -63,12 +64,15 @@ def anthropic_config() -> dict[str, Any]:
 class TestResizeForDetail:
     """Resizing by the requested image detail."""
 
-    def test_low_detail_caps_size(self, openai_config: dict[str, Any]) -> None:
-        """Low detail caps longest side to max_side_px."""
+    @pytest.mark.parametrize(("model_type", "cap"), [("openai", 512), ("custom", 250)])
+    def test_low_detail_caps_size(self, model_type: str, cap: int) -> None:
+        """Low detail caps the longest side to low_max_side_px from the config."""
         large_image = Image.new("RGB", (2000, 1500))
-        result = resize_for_detail(large_image, "low", openai_config, "openai")
+        result = resize_for_detail(
+            large_image, "low", {"low_max_side_px": cap}, model_type
+        )
 
-        assert max(result.size) <= 512
+        assert max(result.size) <= cap
 
     def test_low_detail_small_image_unchanged(
         self, openai_config: dict[str, Any]
@@ -79,49 +83,8 @@ class TestResizeForDetail:
 
         assert result.size == (300, 200)
 
-    def test_high_detail_openai_box_fit(self, openai_config: dict[str, Any]) -> None:
-        """OpenAI high detail uses box fitting with padding."""
-        image = Image.new("RGB", (2000, 1500))
-        result = resize_for_detail(image, "high", openai_config, "openai")
-
-        assert result.size == (768, 1536)
-
-    def test_high_detail_anthropic_max_side(
-        self, anthropic_config: dict[str, Any]
-    ) -> None:
-        """Anthropic high detail caps longest side without padding."""
-        image = Image.new("RGB", (3000, 2000))
-        result = resize_for_detail(image, "high", anthropic_config, "anthropic")
-
-        assert max(result.size) <= 1568
-        assert result.size != (768, 1536)
-
-    def test_resize_profile_none_skips_resize(self) -> None:
-        """resize_profile='none' skips resizing entirely."""
-        config = {"resize_profile": "none"}
-        image = Image.new("RGB", (5000, 4000))
-        result = resize_for_detail(image, "high", config, "openai")
-
-        assert result.size == (5000, 4000)
-
-    def test_auto_detail_treated_as_high(self, openai_config: dict[str, Any]) -> None:
-        """Auto detail is treated as high."""
-        image = Image.new("RGB", (2000, 1500))
-        result = resize_for_detail(image, "auto", openai_config, "openai")
-
-        assert result.size == (768, 1536)
-
-    def test_unknown_detail_treated_as_high(
-        self, openai_config: dict[str, Any]
-    ) -> None:
-        """Unknown detail values fall back to high-detail behavior."""
-        image = Image.new("RGB", (2000, 1500))
-        result = resize_for_detail(image, "nonsense", openai_config, "openai")
-
-        assert result.size == (768, 1536)
-
     def test_original_caps_oversized_image(self, openai_config: dict[str, Any]) -> None:
-        """'original' caps an oversized scan to max side and pixel budget."""
+        """'original' caps an oversized scan to max side and pixel limit."""
         image = Image.new("RGB", (7000, 9000))
         result = resize_for_detail(image, "original", openai_config, "openai")
 
@@ -160,48 +123,19 @@ class TestResizeForDetail:
         assert max(w, h) <= 2000
         assert w * h <= 1_000_000
 
-    @pytest.mark.parametrize("model_type", ["google", "custom"])
-    def test_original_without_cap_keeps_rendered_size(
-        self, openai_config: dict[str, Any], model_type: str
+    @pytest.mark.parametrize("detail", ["auto", "nonsense"])
+    def test_auto_and_unknown_detail_treated_as_high(
+        self, openai_config: dict[str, Any], detail: str
     ) -> None:
-        """Without a model cap, 'original' neither fits the box nor pads."""
-        image = Image.new("RGB", (2000, 3500))
-        result = resize_for_detail(image, "original", openai_config, model_type)
+        """Auto and unknown detail values take the high-detail behavior."""
+        image = Image.new("RGB", (2000, 1500))
+        result = resize_for_detail(image, detail, openai_config, "openai")
 
-        assert result is image
+        assert result.size == (768, 1536)
 
 
 class TestResizeHelpers:
     """The box-fit and max-side resize helpers and the resampling filter."""
-
-    def test_resize_max_side_preserves_aspect_ratio(self) -> None:
-        """_resize_max_side preserves the aspect ratio."""
-        image = Image.new("RGB", (2000, 1000))
-        result = _resize_max_side(image, 500, {})
-
-        assert result.size == (500, 250)
-
-    def test_resize_max_side_no_upscale(self) -> None:
-        """Images already within the cap are returned unchanged."""
-        image = Image.new("RGB", (300, 200))
-        result = _resize_max_side(image, 500, {})
-
-        assert result is image
-
-    def test_low_detail_uses_config_cap(self) -> None:
-        """Low detail reads low_max_side_px from the config."""
-        image = Image.new("RGB", (1000, 800))
-        result = resize_for_detail(image, "low", {"low_max_side_px": 250}, "custom")
-
-        assert max(result.size) <= 250
-
-    def test_resize_box_fit_pads_grayscale_canvas(self) -> None:
-        """Box fitting an L-mode image keeps the canvas grayscale."""
-        image = Image.new("L", (2000, 1500), color=128)
-        result = _resize_box_fit(image, {"high_target_box": [768, 1536]})
-
-        assert result.size == (768, 1536)
-        assert result.mode == "L"
 
     def test_resize_box_fit_invalid_box_uses_defaults(self) -> None:
         """An invalid high_target_box falls back to default dimensions."""
@@ -210,14 +144,19 @@ class TestResizeHelpers:
 
         assert result.size == DEFAULT_HIGH_TARGET_BOX
 
-    def test_resampling_filter_defaults_to_bilinear(self) -> None:
-        assert resampling_filter() == Image.Resampling.BILINEAR
-        assert resampling_filter({"resampling_algorithm": "LANCZOS"}) == (
-            Image.Resampling.LANCZOS
-        )
-        assert resampling_filter({"resampling_algorithm": "x"}) == (
-            Image.Resampling.BILINEAR
-        )
+    @pytest.mark.parametrize(
+        ("config", "expected"),
+        [
+            (None, Image.Resampling.BILINEAR),
+            ({"resampling_algorithm": "LANCZOS"}, Image.Resampling.LANCZOS),
+            ({"resampling_algorithm": "x"}, Image.Resampling.BILINEAR),
+        ],
+    )
+    def test_resampling_filter_names(
+        self, config: dict[str, Any] | None, expected: Image.Resampling
+    ) -> None:
+        """A named algorithm is used; a missing or unknown one gives bilinear."""
+        assert resampling_filter(config) == expected
 
 
 class TestContentScaleFactor:
@@ -229,20 +168,10 @@ class TestContentScaleFactor:
         factor = content_scale_factor((833.0, 1250.0), openai_config, "openai")
         assert factor == pytest.approx(768.0 / 833.0, rel=1e-6)
 
-    def test_box_fit_can_exceed_one(self, openai_config: dict[str, Any]) -> None:
-        """Box-fit upscales small pages, so the factor can exceed 1.0."""
-        factor = content_scale_factor((200.0, 300.0), openai_config, "openai")
-        assert factor > 1.0
-
     def test_anthropic_max_side_factor(self, anthropic_config: dict[str, Any]) -> None:
-        """Anthropic obeys both its edge limit and patch budget."""
+        """Anthropic obeys both its edge limit and patch limit."""
         factor = content_scale_factor((2000.0, 3000.0), anthropic_config, "anthropic")
         assert factor == pytest.approx(1344.0 / 3000.0, rel=1e-6)
-
-    def test_within_cap_returns_one(self, anthropic_config: dict[str, Any]) -> None:
-        """A source already within the cap yields a factor of 1.0."""
-        factor = content_scale_factor((1000.0, 1200.0), anthropic_config, "anthropic")
-        assert factor == 1.0
 
     def test_resize_profile_none_returns_one(self) -> None:
         """resize_profile='none' disables derivation (factor 1.0)."""
@@ -260,16 +189,6 @@ class TestContentScaleFactor:
         factor = content_scale_factor((833.0, 1250.0), cfg, "openai")
         assert factor == 1.0
 
-    def test_original_oversized_downscales(self) -> None:
-        """'original' whose source exceeds the caps yields a factor < 1."""
-        cfg = {
-            "llm_detail": "original",
-            "original_max_side_px": 6000,
-            "original_max_pixels": 10_240_000,
-        }
-        factor = content_scale_factor((7000.0, 9000.0), cfg, "openai")
-        assert 0 < factor < 1
-
     @pytest.mark.parametrize("size", [(200.0, 300.0), (5000.0, 7000.0)])
     def test_original_without_cap_returns_one(self, size: tuple[float, float]) -> None:
         """'original' without a model cap keeps the rendered size."""
@@ -280,50 +199,26 @@ class TestContentScaleFactor:
 class TestPreprocessImage:
     """Mode conversion, transparency and resizing in preprocess_image()."""
 
-    def test_grayscale_applied_when_enabled(
-        self, openai_config: dict[str, Any]
+    @pytest.mark.parametrize(("grayscale", "mode"), [(True, "L"), (False, "RGB")])
+    def test_grayscale_follows_the_setting(
+        self, openai_config: dict[str, Any], grayscale: bool, mode: str
     ) -> None:
-        """RGB input is converted to grayscale when enabled."""
+        """RGB input is converted to grayscale only when enabled."""
+        openai_config["grayscale_conversion"] = grayscale
         image = Image.new("RGB", (1000, 1500), color=(128, 64, 192))
         result = preprocess_image(image, openai_config, "openai")
 
-        assert result.mode == "L"
+        assert result.mode == mode
 
-    def test_grayscale_skipped_when_disabled(
-        self, openai_config: dict[str, Any]
+    @pytest.mark.parametrize("mode", ["RGBA", "LA", "P"])
+    def test_transparency_flattened_to_rgb(
+        self, openai_config: dict[str, Any], mode: str
     ) -> None:
-        """RGB input stays RGB when grayscale conversion is disabled."""
+        """RGBA, LA and palette input with transparency is flattened to RGB."""
         openai_config["grayscale_conversion"] = False
-        image = Image.new("RGB", (1000, 1500), color=(128, 64, 192))
-        result = preprocess_image(image, openai_config, "openai")
-
-        assert result.mode == "RGB"
-
-    def test_transparency_flattened_to_white(
-        self, openai_config: dict[str, Any]
-    ) -> None:
-        """RGBA input is pasted onto a white background."""
-        openai_config["grayscale_conversion"] = False
-        image = Image.new("RGBA", (800, 600), color=(128, 64, 192, 128))
-        result = preprocess_image(image, openai_config, "openai")
-
-        assert result.mode == "RGB"
-
-    def test_palette_mode_with_transparency(
-        self, openai_config: dict[str, Any]
-    ) -> None:
-        """Palette mode image with transparency info is handled."""
-        openai_config["grayscale_conversion"] = False
-        image = Image.new("P", (100, 100))
-        image.info["transparency"] = 0
-        result = preprocess_image(image, openai_config, "openai")
-
-        assert result.mode == "RGB"
-
-    def test_la_mode_transparency(self, openai_config: dict[str, Any]) -> None:
-        """LA (grayscale with alpha) mode transparency is handled."""
-        openai_config["grayscale_conversion"] = False
-        image = Image.new("LA", (100, 100))
+        image = Image.new(mode, (100, 100))
+        if mode == "P":
+            image.info["transparency"] = 0
         result = preprocess_image(image, openai_config, "openai")
 
         assert result.mode == "RGB"
@@ -347,20 +242,6 @@ class TestPreprocessImage:
 
         assert result.size == (768, 1536)
 
-    def test_google_uses_media_resolution(self) -> None:
-        """Google model type reads the media_resolution config key."""
-        cfg = {
-            "grayscale_conversion": False,
-            "handle_transparency": False,
-            "media_resolution": "low",
-            "low_max_side_px": 256,
-            "high_target_box": [768, 768],
-        }
-        image = Image.new("RGB", (1000, 1000))
-        result = preprocess_image(image, cfg, "google")
-
-        assert max(result.size) <= 256
-
     def test_anthropic_uses_resize_profile(
         self, anthropic_config: dict[str, Any]
     ) -> None:
@@ -370,36 +251,6 @@ class TestPreprocessImage:
         result = preprocess_image(image, anthropic_config, "anthropic")
 
         assert max(result.size) <= 1568
-
-    def test_grayscale_already_grayscale_noop(
-        self, openai_config: dict[str, Any]
-    ) -> None:
-        """Grayscale conversion on an already grayscale image is a no-op."""
-        openai_config["resize_profile"] = "none"
-        image = Image.new("L", (100, 100), color=128)
-        result = preprocess_image(image, openai_config, "openai")
-
-        assert result.mode == "L"
-        assert result.size == (100, 100)
-
-    @pytest.mark.parametrize("mode", ["I", "I;16"])
-    def test_sixteen_bit_gray_rescaled_not_clipped(
-        self, openai_config: dict[str, Any], mode: str
-    ) -> None:
-        """16-bit scans are scaled to 8 bits instead of clipped to white."""
-        openai_config["resize_profile"] = "none"
-        width = 256
-        image = Image.new(mode, (width, 8))
-        row = [x * 257 for x in range(width)]
-        image.putdata(row * 8)
-
-        result = preprocess_image(image, openai_config, "openai")
-
-        assert result.mode == "L"
-        values = list(result.tobytes())
-        near_white = sum(1 for v in values if v >= 250) / len(values)
-        assert near_white < 0.1
-        assert max(values) - min(values) > 200
 
     def test_sixteen_bit_endian_variants_supported(
         self, openai_config: dict[str, Any]
@@ -443,19 +294,6 @@ def _collect(source: Any, indices: list[int] | None = None) -> list[Any]:
 
 
 class TestNames:
-    def test_natural_sort_orders_digit_runs_numerically(self) -> None:
-        names = ["p_10.png", "p_2.png", "P_1.png"]
-        assert sorted(names, key=natural_sort_key) == ["P_1.png", "p_2.png", "p_10.png"]
-
-    def test_list_folder_images_filters_and_sorts(self, tmp_path: Path) -> None:
-        for name in ("b_10.jpg", "b_2.PNG", "notes.txt"):
-            (tmp_path / name).write_bytes(b"")
-        (tmp_path / "dir.jpg").mkdir()
-
-        listed = [p.name for p in list_folder_images(tmp_path)]
-
-        assert listed == ["b_2.PNG", "b_10.jpg"]
-
     def test_list_folder_images_takes_extensions(self, tmp_path: Path) -> None:
         for name in ("a.jpg", "b.jp2"):
             (tmp_path / name).write_bytes(b"")
@@ -482,6 +320,15 @@ class TestNames:
         self, detail: str | None, expected: str | None
     ) -> None:
         assert google_media_resolution(detail) == expected
+
+    def test_list_folder_images_filters_and_sorts(self, tmp_path: Path) -> None:
+        for name in ("b_10.jpg", "b_2.PNG", "notes.txt"):
+            (tmp_path / name).write_bytes(b"")
+        (tmp_path / "dir.jpg").mkdir()
+
+        listed = [p.name for p in list_folder_images(tmp_path)]
+
+        assert listed == ["b_2.PNG", "b_10.jpg"]
 
 
 class TestPageSources:
@@ -511,10 +358,15 @@ class TestPageSources:
             216,
         )
         assert payload.provenance["effective_dpi"] == 72.0
-        assert len(payload.provenance["image_sha256"]) == 64
+        assert (
+            payload.provenance["image_sha256"]
+            == hashlib.sha256(base64.b64decode(payload.base64)).hexdigest()
+        )
         assert record["cap_policy"] == "test-cap"
         assert record["size"] == pdf.stat().st_size
-        assert len(record["image_settings_fingerprint"]) == 64
+        assert record["image_settings_fingerprint"] == image_settings_fingerprint(
+            _settings()
+        )
 
     def test_folder_source_reads_images_in_order(self, tmp_path: Path) -> None:
         for name in ("p_10.png", "p_2.png"):

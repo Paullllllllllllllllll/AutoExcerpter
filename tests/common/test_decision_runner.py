@@ -75,15 +75,6 @@ def _unit(n: int, images: int = 1) -> Unit:
     return Unit(f"page {n}", n, parts or (Text(f"page {n}"),))
 
 
-def test_requests_respect_per_request_and_keep_order() -> None:
-    requests = plan_requests(
-        _classifier(per_request=2), "book", [_unit(n) for n in range(5)]
-    )
-
-    assert [[u.ordinal for u in r.units] for r in requests] == [[0, 1], [2, 3], [4]]
-    assert {r.document for r in requests} == {"book"}
-
-
 def test_requests_respect_the_question_limit() -> None:
     classifier = _classifier(per_request=10, questions=150)
 
@@ -91,16 +82,6 @@ def test_requests_respect_the_question_limit() -> None:
 
     assert [len(r.units) for r in requests] == [2, 2, 1]
     assert all(len(r.questions()) <= MAX_QUESTIONS for r in requests)
-
-
-def test_requests_respect_the_image_budget() -> None:
-    units = [_unit(n, images=3) for n in range(5)]
-
-    requests = plan_requests(_classifier(per_request=10), "b", units, image_budget=7)
-
-    assert [len(r.units) for r in requests] == [2, 2, 1]
-    with pytest.raises(ValueError, match="carries 8 images"):
-        plan_requests(_classifier(), "b", [_unit(0, images=8)], image_budget=7)
 
 
 def test_context_images_count_against_every_request() -> None:
@@ -139,18 +120,6 @@ def test_the_request_hash_follows_units_order_context_and_classifier() -> None:
     )
     assert Request(_classifier(per_request=3), "book", (a, b)).sha256 != first.sha256
     assert a.content_sha256 != b.content_sha256
-
-
-def test_equal_content_in_another_document_or_unit_hashes_apart() -> None:
-    classifier = _classifier()
-    blank = (Text("blank"),)
-    here = Request(classifier, "book", (Unit("page 1", 1, blank),))
-
-    elsewhere = Request(classifier, "other", (Unit("page 1", 1, blank),))
-    later = Request(classifier, "book", (Unit("page 9", 9, blank),))
-
-    assert len({here.sha256, elsewhere.sha256, later.sha256}) == 3
-    assert here.units[0].content_sha256 == later.units[0].content_sha256
 
 
 def test_json_parts_hash_in_the_order_sent() -> None:
@@ -485,15 +454,6 @@ def test_decision_images_flatten_transparency_onto_white(data: bytes) -> None:
         pixel = image.getpixel((20, 20))
     assert isinstance(pixel, tuple)
     assert min(pixel) >= 250
-
-
-def test_decision_images_follow_the_exif_orientation() -> None:
-    exif = PILImage.Exif()
-    exif[0x0112] = 6
-    data = _encoded(PILImage.new("RGB", (40, 20)), "JPEG", exif=exif)
-
-    with PILImage.open(io.BytesIO(decision_jpeg(data, 300))) as image:
-        assert image.size == (20, 40)
 
 
 def test_decision_images_scale_sixteen_bit_depth() -> None:

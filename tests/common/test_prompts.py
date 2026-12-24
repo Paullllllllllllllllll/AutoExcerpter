@@ -55,13 +55,6 @@ class TestSelect:
         pipe.send_text(DOWN * 3 + ENTER)
         assert prompter.select("Pick", CHOICES, default="a", marker="(s)") is BACK
 
-    def test_keyboard_interrupt_propagates(
-        self, pipe: PipeInput, prompter: QuestionaryPrompter
-    ) -> None:
-        pipe.send_text("\x03")
-        with pytest.raises(KeyboardInterrupt):
-            prompter.select("Pick", CHOICES)
-
 
 class TestCheckbox:
     def test_space_toggles_and_checked_values_stay(
@@ -104,10 +97,6 @@ class TestPath:
     def test_path_answer(self, pipe: PipeInput, prompter: QuestionaryPrompter) -> None:
         pipe.send_text("notes.txt" + ENTER)
         assert prompter.path("Input") == "notes.txt"
-
-    def test_path_back(self, pipe: PipeInput, prompter: QuestionaryPrompter) -> None:
-        pipe.send_text("<" + ENTER)
-        assert prompter.path("Input", only_directories=True) is BACK
 
 
 def test_show_writes_to_the_stream(

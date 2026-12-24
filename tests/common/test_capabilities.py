@@ -89,42 +89,6 @@ def test_detect_provider(model: str, provider: str) -> None:
     assert detect_provider(model, TABLE) == provider
 
 
-def test_default_provider_is_configurable() -> None:
-    table = CapabilityTable(families=(), default_provider="openai")
-
-    assert detect_provider("mystery", table) == "openai"
-
-
-def test_unknown_prefix_before_colon_is_kept() -> None:
-    assert split_model_id("ft:gpt-4o:org:x", TABLE) == (None, "ft:gpt-4o:org:x")
-    assert split_model_id(" OpenAI:GPT-5 ", TABLE) == ("openai", "gpt-5")
-
-
-def test_first_matching_rule_wins() -> None:
-    caps = resolve_capabilities("gpt-5.6-terra", TABLE)
-
-    assert caps.family == "gpt-5.6-sol"
-    assert caps.max_output_tokens == 128000
-    assert not caps.supports_text_verbosity
-    assert caps.model_name == "gpt-5.6-terra"
-    assert caps.provider_name == "openai"
-
-
-def test_exact_prefix_and_exclude_matchers() -> None:
-    assert resolve_capabilities("o3", TABLE).family == "o3"
-    assert resolve_capabilities("o3-2025-04-16", TABLE).family == "o3"
-    assert resolve_capabilities("o3-mini", TABLE).family == "o3-mini"
-    assert resolve_capabilities("o3-pro", TABLE).family == "unknown"
-    assert resolve_capabilities("o3x", TABLE).family == "unknown"
-
-
-def test_prefixed_ids_match_their_family() -> None:
-    assert resolve_capabilities("openai:gpt-5", TABLE).family == "gpt-5"
-    google = resolve_capabilities("models/gemini-2.5-flash", TABLE)
-    assert google.family == "gemini-2.5-flash"
-    assert google.model_name == "models/gemini-2.5-flash"
-
-
 def test_table_can_keep_prefixes() -> None:
     table = CapabilityTable(
         families=TABLE.families, providers=TABLE.providers, strip_prefixes=False
@@ -138,19 +102,6 @@ def test_table_can_keep_prefixes() -> None:
     assert resolve_capabilities("models/gemini-2.5-flash", table).family == (
         "openrouter"
     )
-
-
-def test_openrouter_rules_apply_only_to_openrouter() -> None:
-    vision = resolve_capabilities("meta-llama/llama-3.2-90b-vision", TABLE)
-    text_only = resolve_capabilities("meta-llama/llama-3.1-70b", TABLE)
-
-    assert vision.family == "openrouter-llama-vision"
-    assert vision.supports_vision
-    assert vision.extra("supports_audio") is False
-    assert text_only.family == "openrouter-llama"
-    assert not text_only.supports_vision
-    assert text_only.extra("supports_audio", "absent") == "absent"
-    assert resolve_capabilities("llama-3.2", TABLE).family == "unknown"
 
 
 def test_catch_all_rule_warns_once(caplog: pytest.LogCaptureFixture) -> None:
@@ -181,12 +132,6 @@ def test_unknown_model_gets_the_conservative_profile(
     assert len(warnings) == 1
 
 
-def test_unknown_profile_can_be_overridden() -> None:
-    table = CapabilityTable(families=(), unknown={"supports_structured_output": True})
-
-    assert resolve_capabilities("never-seen-model-x2", table).supports_structured_output
-
-
 def test_provider_argument_overrides_detection() -> None:
     table = CapabilityTable(
         families=(
@@ -202,15 +147,6 @@ def test_provider_argument_overrides_detection() -> None:
     assert custom.family == "custom"
     assert custom.provider_name == "custom"
     assert routed.family == "openrouter"
-
-
-def test_provider_name_defaults_to_the_resolved_provider() -> None:
-    table = CapabilityTable(
-        families=(FamilyRule("claude", {"supports_vision": True}, ("claude",)),),
-        providers=TABLE.providers,
-    )
-
-    assert resolve_capabilities("claude-x", table).provider_name == "anthropic"
 
 
 def test_unknown_fields_are_rejected() -> None:

@@ -11,13 +11,11 @@ replaced by placeholders. ``AE_UPDATE_GOLDEN=1`` rewrites it.
 from __future__ import annotations
 
 import argparse
-import asyncio
 import difflib
 import io
 import os
 import re
 import shlex
-import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -34,7 +32,7 @@ from rich.console import Console
 
 from autoexcerpter import ext
 from autoexcerpter.cli.parser import build_parser
-from autoexcerpter.common.testing import KEEP, ScriptedPrompter, WriteGuard
+from autoexcerpter.common.testing import KEEP, ScriptedPrompter, WriteGuard, skip_waits
 from autoexcerpter.common.wizard import BACK, command_display
 from autoexcerpter.settings import Settings, load, resolve
 from autoexcerpter.spec import OPTIONS, RunSpec
@@ -58,24 +56,6 @@ PROVIDER_CLASSES = (
 
 _COMMAND_HEADER = "Equivalent command:"
 _RUN_TIME_RE = re.compile(r"^Run time: \d+(?:\.\d+)?s$", re.MULTILINE)
-_ASYNC_SLEEP = asyncio.sleep
-HEARTBEAT_TASK = "lease-heartbeat"
-
-
-def _no_sleep(_seconds: float) -> None:
-    """Stand-in for ``time.sleep`` that returns at once."""
-
-
-async def _yield_only(delay: float, result: Any = None) -> Any:
-    """Stand-in for ``asyncio.sleep`` that only yields to the event loop.
-
-    The store's lease heartbeat keeps its real interval, so it does not spin.
-    """
-    task = asyncio.current_task()
-    if task is not None and task.get_name() == HEARTBEAT_TASK:
-        return await _ASYNC_SLEEP(delay, result)
-    await _ASYNC_SLEEP(0)
-    return result
 
 
 @pytest.fixture
@@ -89,8 +69,7 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> FakeLLM:
     monkeypatch.setattr(requests, "get", service.get)
     for name, value in DUMMY_KEYS.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(time, "sleep", _no_sleep)
-    monkeypatch.setattr(asyncio, "sleep", _yield_only)
+    skip_waits(monkeypatch)
     return controller
 
 

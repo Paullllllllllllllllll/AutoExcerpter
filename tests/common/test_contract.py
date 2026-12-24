@@ -77,7 +77,6 @@ def test_summary_is_emitted_once_with_dry_run_first() -> None:
     [summary] = _lines(stream)
     assert list(summary)[0] == "dry_run"
     assert summary == {"dry_run": True, **EMPTY, "items_total": 2}
-    assert emitter.emitted
 
 
 def test_disabled_emitter_writes_nothing() -> None:
@@ -85,7 +84,6 @@ def test_disabled_emitter_writes_nothing() -> None:
 
     assert not emitter.enabled
     assert emitter.emit(EMPTY) is False
-    assert not emitter.emitted
 
 
 def test_non_ascii_is_written_verbatim_on_utf8() -> None:

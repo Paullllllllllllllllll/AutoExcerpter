@@ -23,13 +23,10 @@ from pathlib import Path
 from typing import Any
 
 from autoexcerpter.common.image_presets import (
+    FAMILY_PRESETS,
     DetailCheck,
     DetailRules,
     ImagePresets,
-    anthropic_preset,
-    custom_preset,
-    google_preset,
-    openai_preset,
 )
 from autoexcerpter.common.options import (
     Kind,
@@ -382,12 +379,7 @@ class RunSpec:
 
 
 IMAGE_PRESETS = ImagePresets(
-    families={
-        "openai": openai_preset(),
-        "anthropic": anthropic_preset(),
-        "google": google_preset(),
-        "custom": custom_preset(),
-    },
+    families=FAMILY_PRESETS,
     detail=DetailRules(
         filter_overrides=False,
         openrouter_openai_detail=False,

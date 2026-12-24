@@ -78,10 +78,8 @@ VARIANTS: Mapping[str, Mapping[str, Any]] = {
     "limit-500000": {"max_output_tokens": 500000},
 }
 DETAILS: tuple[str | None, ...] = (None, "low", "high", "auto", "original")
-IMAGE = BatchRequest(
-    custom_id="page-0", image_base64="AAAA", mime_type="image/jpeg", order_index=0
-)
-TEXT = BatchRequest(custom_id="summary-0", text="## Page text", order_index=0)
+IMAGE = BatchRequest(custom_id="page-0", image_base64="AAAA", mime_type="image/jpeg")
+TEXT = BatchRequest(custom_id="summary-0", text="## Page text")
 LOGGER = logging.getLogger(__name__)
 
 FACT_CHANGES: Mapping[str, str] = {

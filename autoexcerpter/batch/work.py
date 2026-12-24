@@ -124,7 +124,6 @@ def summary_work(
                 BatchRequest(
                     custom_id=f"summary-{idx}",
                     text=transcription.content or "",
-                    order_index=idx,
                 ),
             )
         )

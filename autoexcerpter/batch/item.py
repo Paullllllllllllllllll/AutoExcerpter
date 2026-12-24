@@ -107,7 +107,6 @@ def _request(payload: PagePayload) -> BatchRequest:
         custom_id=f"page-{payload.index}",
         image_base64=payload.base64,
         mime_type=payload.mime_type,
-        order_index=payload.index,
     )
 
 

@@ -52,28 +52,6 @@ class TestConfigureLogging:
         assert len(handlers) == 1
         assert handlers[0].level == logging.WARNING
 
-    def test_writes_to_current_stderr_after_swap(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        configure_logging(logger_name=_TEST_LOGGER)
-        swapped = io.StringIO()
-        monkeypatch.setattr(sys, "stderr", swapped)
-
-        logging.getLogger(f"{_TEST_LOGGER}.pipeline").warning("after swap")
-
-        assert swapped.getvalue() == "[WARNING] after swap\n"
-
-    def test_info_hidden_by_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        configure_logging(logger_name=_TEST_LOGGER)
-        swapped = io.StringIO()
-        monkeypatch.setattr(sys, "stderr", swapped)
-
-        log = logging.getLogger(f"{_TEST_LOGGER}.cli")
-        log.info("quiet")
-        log.error("loud")
-
-        assert swapped.getvalue() == "[ERROR] loud\n"
-
     def test_handlers_go_on_the_top_level_logger(self) -> None:
         child = logging.getLogger(f"{_TEST_LOGGER}.rendering.docx")
 

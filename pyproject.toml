@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "autoexcerpter"
-version = "1.18.0"
+version = "1.18.1"
 description = "Document processing pipeline that transcribes and summarizes PDFs and image collections using vision-enabled LLMs"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -51,6 +51,8 @@ python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
 asyncio_mode = "auto"
+# Passed tests drop their folders; a run need not delete them afterwards.
+tmp_path_retention_policy = "failed"
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::PendingDeprecationWarning",
@@ -68,8 +70,8 @@ module = ["pymupdf", "pymupdf.*"]
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
-# Store and batch tests copied from ChronoTranscriber with the package name
-# changed; ChronoTranscriber does not type-check its tests.
+# Store and batch tests that hand fakes to typed parameters. The files are the
+# same in every tool, and only this tool type-checks its tests.
 module = [
     "tests.common.sqlite_child",
     "tests.common.test_batch_google",

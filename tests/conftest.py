@@ -34,6 +34,7 @@ from autoexcerpter.common.testing import (
     WriteGuard,
     home_env,
     is_loopback_address,
+    reuse_ssl_contexts,
 )
 from autoexcerpter.settings import Settings
 from autoexcerpter.spec import RunSpec, resolve_spec
@@ -107,6 +108,7 @@ def pytest_configure(config: pytest.Config) -> None:
     env.update(dict.fromkeys(xdg_names, str(session_home)))
     for name, value in env.items():
         _set_session_env(name, value)
+    reuse_ssl_contexts()
     _install_write_guard()
 
 
@@ -206,12 +208,10 @@ def _hermetic(
     import autoexcerpter.settings as settings_module
 
     home = tmp_path / "home"
-    temp = tmp_path / "tmp"
-    for directory in (home, temp):
-        directory.mkdir()
+    home.mkdir()
     for name, value in home_env(home).items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    monkeypatch.setattr(tempfile, "tempdir", str(home))
 
     monkeypatch.setattr(
         settings_module,

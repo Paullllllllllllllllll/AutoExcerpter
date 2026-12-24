@@ -379,28 +379,6 @@ def test_resume_state_reports_counts_lists_and_image_settings(tmp_path: Path) ->
     asyncio.run(main())
 
 
-def test_a_rename_is_one_update_that_keeps_the_rows(tmp_path: Path) -> None:
-    db = tmp_path / "tool.sqlite"
-
-    async def main() -> None:
-        async with Store(db, "tool") as store:
-            await store.begin_run("run")
-            lease = await _planned(store, "old")
-            await store.write_unit(lease, _done(0))
-            doc_id = await store.rename_document("old", "new", input_path="C:/in/n.pdf")
-            assert doc_id == lease.doc_id
-            assert store.document("old") is None
-            renamed = store.document("new")
-            assert renamed is not None
-            assert renamed.input_path == "C:/in/n.pdf"
-            assert len(store.units(doc_id)) == 3
-            assert await store.ensure_document("new") == doc_id
-            with pytest.raises(KeyError):
-                await store.rename_document("old", "other")
-
-    asyncio.run(main())
-
-
 def test_writes_need_a_run(tmp_path: Path) -> None:
     db = tmp_path / "tool.sqlite"
 

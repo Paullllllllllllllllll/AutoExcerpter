@@ -27,10 +27,8 @@ from autoexcerpter.spec import resolve_spec
 SETTINGS = Settings(
     endpoints={"local": Endpoint("local", "http://127.0.0.1/v1/", "LOCAL_KEY")}
 )
-IMAGE = BatchRequest(
-    custom_id="page-0", image_base64="AAAA", mime_type="image/jpeg", order_index=0
-)
-TEXT = BatchRequest(custom_id="summary-0", text="## Page text", order_index=0)
+IMAGE = BatchRequest(custom_id="page-0", image_base64="AAAA", mime_type="image/jpeg")
+TEXT = BatchRequest(custom_id="summary-0", text="## Page text")
 
 
 def _phase(**flags: Any) -> PhaseModel:
@@ -183,4 +181,4 @@ def test_a_phase_without_a_batch_api_is_refused(flags: dict[str, Any]) -> None:
 def test_a_request_without_text_or_image_is_refused() -> None:
     plan = build_plan(_phase(model="gpt-5.6-terra"), ROLE_SUMMARY)
     with pytest.raises(ValueError, match="no text or image"):
-        plan.body(BatchRequest(custom_id="empty", text="", order_index=0))
+        plan.body(BatchRequest(custom_id="empty", text=""))

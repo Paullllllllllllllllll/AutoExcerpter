@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import io
 import json
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +13,7 @@ from typing import Any, Literal
 import pytest
 import yaml
 
+from autoexcerpter.common.testing import skip_waits
 from autoexcerpter.output.paths import ItemPaths
 from tests.characterization.fakes import (
     CUSTOM_KEY_ENV,
@@ -29,9 +28,6 @@ ResponseFormat = Literal["schema", "json", "text"]
 CUSTOM_MODEL = "org/fake-model"
 CUSTOM_BASE_URL = "https://fake-endpoint.invalid/v1/"
 CUSTOM_ENDPOINT = "fake"
-
-_ASYNC_SLEEP = asyncio.sleep
-HEARTBEAT_TASK = "lease-heartbeat"
 
 
 @dataclass
@@ -71,22 +67,6 @@ def item_paths(
     output folder.
     """
     return ItemPaths.for_item(name, output_dir, transcription_format)
-
-
-def _no_sleep(_seconds: float) -> None:
-    """Stand-in for ``time.sleep`` that returns at once."""
-
-
-async def _yield_only(delay: float, result: Any = None) -> Any:
-    """Stand-in for ``asyncio.sleep`` that only yields to the event loop.
-
-    The store's lease heartbeat keeps its real interval, so it does not spin.
-    """
-    task = asyncio.current_task()
-    if task is not None and task.get_name() == HEARTBEAT_TASK:
-        return await _ASYNC_SLEEP(delay, result)
-    await _ASYNC_SLEEP(0)
-    return result
 
 
 def _phase_args(
@@ -356,8 +336,7 @@ def _invoke(
     with pytest.MonkeyPatch.context() as mp:
         for name, value in DUMMY_KEYS.items():
             mp.setenv(name, value)
-        mp.setattr(time, "sleep", _no_sleep)
-        mp.setattr(asyncio, "sleep", _yield_only)
+        skip_waits(mp)
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             try:
                 code: Any = entry.main(argv)

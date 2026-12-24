@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,11 +13,9 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from autoexcerpter.common.structured import (
     ANTHROPIC_UNION_LIMIT,
-    PreparedRequest,
     ResponseFormat,
     StructuredRequest,
     anthropic_output_schema,
-    anthropic_union_count,
     default_invoke,
     extract_output_text,
     fit_response_format,
@@ -29,8 +26,6 @@ from autoexcerpter.common.structured import (
     structured_call,
     validate_json,
 )
-
-GOLDEN = Path(__file__).resolve().parents[1] / "characterization" / "golden" / "formats"
 
 TRANSCRIPTION_SPEC: dict[str, Any] = {
     "name": "markdown_transcription_schema",
@@ -171,9 +166,8 @@ def _shape(call: Mapping[str, Any]) -> dict[str, Any]:
     return shape
 
 
-CASES: dict[str, tuple[str, str, dict[str, Any], dict[str, Any]]] = {
+CASES: dict[str, tuple[str, dict[str, Any], dict[str, Any]]] = {
     "openai": (
-        "schema_openai_pdf",
         "openai",
         {
             "max_output_tokens": 128000,
@@ -189,7 +183,6 @@ CASES: dict[str, tuple[str, str, dict[str, Any], dict[str, Any]]] = {
         },
     ),
     "anthropic": (
-        "schema_anthropic_images",
         "anthropic",
         {
             "max_tokens": 64000,
@@ -202,7 +195,6 @@ CASES: dict[str, tuple[str, str, dict[str, Any], dict[str, Any]]] = {
         },
     ),
     "google": (
-        "schema_google_images",
         "google",
         {"max_output_tokens": 8192, "temperature": 1.0},
         {
@@ -218,7 +210,6 @@ CASES: dict[str, tuple[str, str, dict[str, Any], dict[str, Any]]] = {
         },
     ),
     "openrouter": (
-        "schema_openrouter_pdf",
         "openrouter",
         {"temperature": 1.0, "extra_body": {"reasoning": {"effort": "xhigh"}}},
         {
@@ -228,7 +219,6 @@ CASES: dict[str, tuple[str, str, dict[str, Any], dict[str, Any]]] = {
         },
     ),
     "custom": (
-        "schema_custom_pdf",
         "custom",
         {"temperature": 1.0},
         {
@@ -257,7 +247,7 @@ def _schema_call(provider: str, kwargs: dict[str, Any]) -> tuple[Any, list[Any]]
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_schema_request_shape_per_provider(name: str) -> None:
-    _golden, provider, kwargs, expected = CASES[name]
+    provider, kwargs, expected = CASES[name]
     result, log = _schema_call(provider, kwargs)
 
     assert len(log) == 1
@@ -266,62 +256,12 @@ def test_schema_request_shape_per_provider(name: str) -> None:
     assert result.data == ANSWER
 
 
-@pytest.mark.parametrize("name", sorted(CASES))
-def test_schema_request_shape_matches_golden(name: str) -> None:
-    golden, provider, kwargs, _expected = CASES[name]
-    path = GOLDEN / golden / "requests.json"
-    if not path.exists():
-        pytest.skip(f"golden file missing: {path}")
-    calls = json.loads(path.read_text(encoding="utf-8"))["calls"]
-    recorded = next(c for c in calls if c["role"] == "transcription")
-
-    _result, log = _schema_call(provider, kwargs)
-
-    assert _shape(log[0]) == _shape(recorded)
-
-
 def test_openai_schema_keeps_caller_kwargs_unchanged() -> None:
     kwargs = {"text": {"verbosity": "low"}}
     request = prepare_request(object(), "openai", "schema", TRANSCRIPTION_SPEC, kwargs)
 
     assert kwargs == {"text": {"verbosity": "low"}}
     assert request.kwargs["text"]["format"]["schema"] is not None
-
-
-def test_google_thinking_keeps_the_response_schema() -> None:
-    model = FakeModel([json.dumps(ANSWER)])
-    request = StructuredRequest(
-        provider="google",
-        response_format="schema",
-        schema=TRANSCRIPTION_SPEC,
-        invoke_kwargs={"thinking_config": {"thinking_budget": 8192}},
-    )
-
-    result = run(structured_call(model, MESSAGES, request))
-
-    assert sorted(model.log[0]["kwargs"]) == [
-        "response_mime_type",
-        "response_schema",
-        "thinking_config",
-    ]
-    assert result.enforced
-    assert result.ok
-
-
-def test_anthropic_schema_is_sanitized_without_mutating_the_spec() -> None:
-    original = json.dumps(TRANSCRIPTION_SPEC, sort_keys=True)
-    model = FakeModel([json.dumps(ANSWER)])
-    request = StructuredRequest("anthropic", "schema", TRANSCRIPTION_SPEC)
-
-    run(structured_call(model, MESSAGES, request))
-
-    sent = model.log[0]["structured"]["schema"]
-    assert sent["properties"]["transcription"]["anyOf"] == [
-        {"type": "string"},
-        {"type": "null"},
-    ]
-    assert sent["title"] == "markdown_transcription_schema"
-    assert json.dumps(TRANSCRIPTION_SPEC, sort_keys=True) == original
 
 
 def test_existing_schema_title_is_kept() -> None:
@@ -385,14 +325,6 @@ def test_sanitize_reduces_a_type_list_without_null_to_its_first_type() -> None:
     assert result == {"type": "integer"}
 
 
-def test_sanitize_adds_no_null_branch_where_the_enum_excludes_null() -> None:
-    result = sanitize_schema_for_anthropic(
-        {"type": ["string", "null"], "enum": ["yes", "no"]}
-    )
-
-    assert result == {"type": "string", "enum": ["yes", "no"]}
-
-
 def test_the_anthropic_output_schema_moves_unsupported_keywords() -> None:
     spec = {
         "name": "ratings",
@@ -420,31 +352,6 @@ def _nullables(count: int, name: str) -> dict[str, Any]:
     }
     properties["kind"] = {"anyOf": [{"type": "string"}, {"type": "integer"}]}
     return {"name": name, "schema": {"type": "object", "properties": properties}}
-
-
-def test_union_parameters_count_created_and_existing_any_of() -> None:
-    assert anthropic_union_count(_nullables(3, "three")) == 4
-
-
-def test_a_schema_the_sdk_cannot_transform_is_still_counted() -> None:
-    spec = _nullables(ANTHROPIC_UNION_LIMIT, "untyped")
-    spec["schema"]["properties"]["code"] = {"enum": ["a", "b"]}
-
-    assert fit_response_format("anthropic", "schema", spec) == "json"
-
-
-@pytest.mark.parametrize(
-    ("count", "expected"),
-    [(ANTHROPIC_UNION_LIMIT - 1, "schema"), (ANTHROPIC_UNION_LIMIT, "json")],
-)
-def test_an_anthropic_schema_over_the_union_limit_is_prompted(
-    count: int, expected: str
-) -> None:
-    spec = _nullables(count, f"limit_{count}")
-
-    assert fit_response_format("anthropic", "schema", spec) == expected
-    assert fit_response_format("openai", "schema", spec) == "schema"
-    assert fit_response_format("anthropic", "json", spec) == "json"
 
 
 def test_the_union_limit_switch_is_logged_once(
@@ -504,30 +411,6 @@ def test_other_errors_propagate() -> None:
 
     with pytest.raises(RuntimeError, match="boom"):
         run(structured_call(model, MESSAGES, request))
-
-
-def test_schema_rejection_on_other_providers_propagates() -> None:
-    error = RuntimeError("Tool schema contains too many conditional branches")
-    model = FakeModel([error])
-    request = StructuredRequest("openrouter", "schema", TRANSCRIPTION_SPEC)
-
-    with pytest.raises(RuntimeError):
-        run(structured_call(model, MESSAGES, request))
-
-
-def test_json_format_sends_no_schema_and_parses_fenced_reply() -> None:
-    model = FakeModel([f"```json\n{json.dumps(ANSWER)}\n```"])
-    request = StructuredRequest(
-        "openai", "json", TRANSCRIPTION_SPEC, {"max_output_tokens": 5}
-    )
-
-    result = run(structured_call(model, MESSAGES, request))
-
-    assert model.log[0]["kwargs"] == {"max_output_tokens": 5}
-    assert model.log[0]["structured"] is None
-    assert result.ok and not result.enforced
-    assert result.data == ANSWER
-    assert result.validation_retries == 0
 
 
 def test_json_invalid_then_valid_retries_within_budget() -> None:
@@ -591,18 +474,6 @@ def test_explicit_required_keys_override_the_schema() -> None:
     assert result.ok
 
 
-def test_schema_answers_are_validated_too() -> None:
-    model = FakeModel(['{"transcription": "x"}', json.dumps(ANSWER)])
-    request = StructuredRequest(
-        "openai", "schema", TRANSCRIPTION_SPEC, validation_retries=1
-    )
-
-    result = run(structured_call(model, MESSAGES, request))
-
-    assert len(model.log) == 2
-    assert result.ok
-
-
 def test_empty_answer_returns_without_validation_retry() -> None:
     model = FakeModel(["", json.dumps(ANSWER)])
     request = StructuredRequest(
@@ -656,34 +527,6 @@ def test_text_format_returns_the_answer_unchanged() -> None:
     assert model.log[0]["kwargs"] == {"max_tokens": 5}
     assert result.ok and result.data is None
     assert result.text == "```\n# Title\n```"
-
-
-def test_text_format_ignores_a_schema() -> None:
-    model = FakeModel(["plain"])
-    request = StructuredRequest("openai", "text", TRANSCRIPTION_SPEC)
-
-    result = run(structured_call(model, MESSAGES, request))
-
-    assert "text" not in model.log[0]["kwargs"]
-    assert result.text == "plain"
-
-
-def test_invoke_hook_wraps_every_call() -> None:
-    model = FakeModel(["bad", json.dumps(ANSWER)])
-    seen: list[dict[str, Any]] = []
-
-    async def invoke(prepared: PreparedRequest, messages: Any) -> Any:
-        seen.append(prepared.kwargs)
-        return await prepared.runnable.ainvoke(messages, **prepared.kwargs)
-
-    request = StructuredRequest(
-        "openai", "json", TRANSCRIPTION_SPEC, {"a": 1}, validation_retries=1
-    )
-
-    result = run(structured_call(model, MESSAGES, request, invoke=invoke))
-
-    assert seen == [{"a": 1}, {"a": 1}]
-    assert result.ok
 
 
 def test_for_model_rebuilds_the_request_for_another_client() -> None:

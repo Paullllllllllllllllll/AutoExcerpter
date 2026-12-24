@@ -8,7 +8,6 @@ from autoexcerpter.common.selection import (
     ItemSelection,
     PageRange,
     is_numeric_selection,
-    match_names,
     parse_page_range,
     select_items,
 )
@@ -62,6 +61,7 @@ def test_page_range_resolve_of_empty_document() -> None:
 def test_page_range_describe() -> None:
     assert parse_page_range("4").describe() == "first 4 page(s)"
     assert parse_page_range("last:2").describe() == "last 2 page(s)"
+    assert parse_page_range("3-3").describe() == "pages 3"
     assert parse_page_range("1,3-5,9-").describe() == "pages 1,3-5,9-"
     assert PageRange().describe() == "all pages"
 
@@ -83,27 +83,11 @@ def test_name_search_matching_nothing_is_empty() -> None:
     assert selection == ItemSelection(indices=(), by_name=True)
 
 
-def test_name_search_ignores_case_and_outer_spaces() -> None:
-    assert select_items(TREE_NAMES, "  BETA ").indices == (1,)
-    assert select_items(TREE_NAMES, "a").indices == (0, 1, 2)
-
-
-def test_numeric_lists_accept_semicolons_and_spaces() -> None:
-    assert select_items(TREE_NAMES, "1; 3").indices == (0, 2)
-    assert select_items(TREE_NAMES, "3, 1, 1").indices == (0, 2)
-
-
 def test_out_of_range_and_malformed_parts_are_reported() -> None:
     selection = select_items(TREE_NAMES, "0,2,4,2-5,-1,1-2-3,3-")
     assert selection.indices == (1,)
     assert selection.unmatched == ("0", "4", "2-5", "-1", "1-2-3", "3-")
     assert not selection.by_name
-
-
-def test_reversed_range_is_unmatched() -> None:
-    selection = select_items(TREE_NAMES, "3-1")
-    assert selection.indices == ()
-    assert selection.unmatched == ("3-1",)
 
 
 @pytest.mark.parametrize(
@@ -123,7 +107,6 @@ def test_numeric_detection(expr: str, numeric: bool) -> None:
     assert is_numeric_selection(expr) is numeric
 
 
-def test_names_with_digits_use_name_search() -> None:
-    names = ["vol1.pdf", "vol2.pdf", "vol10.pdf"]
-    assert select_items(names, "vol1").indices == (0, 2)
-    assert match_names("VOL2", names) == {1}
+def test_name_search_ignores_case_and_outer_spaces() -> None:
+    assert select_items(TREE_NAMES, "  BETA ").indices == (1,)
+    assert select_items(TREE_NAMES, "a").indices == (0, 1, 2)

@@ -1,4 +1,4 @@
-# AutoExcerpter v1.18.0
+# AutoExcerpter v1.18.1
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -1048,7 +1048,9 @@ table, the provider request builders, the run store and its SQLite writer,
 attempt capture, the batch backends of OpenAI, Anthropic and Google, the poll
 loop of `batch check --wait` and the agent contract. The copies are
 byte-identical across the tools: `common/MANIFEST.json` pins each file by its
-SHA-256, and `tests/common/test_manifest.py` fails when a copy drifts. Each tool
+SHA-256. Their tests in `tests/common/` are the same in every tool apart from the
+package name, pinned by a manifest of their own, and
+`tests/common/test_manifest.py` fails when a copy of either drifts. Each tool
 passes its own values to the shared presets and request options:
 AutoExcerpter's image presets are `IMAGE_PRESETS` in `spec.py`. The option rows
 every tool declares (model, images, output location, run control, batch check

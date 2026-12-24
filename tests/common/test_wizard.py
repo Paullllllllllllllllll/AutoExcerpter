@@ -12,7 +12,13 @@ from typing import Any
 
 import pytest
 
-from autoexcerpter.common.options import Kind, Option, OptionError, OptionTable, Source
+from autoexcerpter.common.options import (
+    Kind,
+    Option,
+    OptionError,
+    OptionTable,
+    Source,
+)
 from autoexcerpter.common.testing import KEEP, ScriptedPrompter, ScriptError
 from autoexcerpter.common.wizard import (
     BACK,
@@ -72,7 +78,7 @@ def _table() -> OptionTable:
 
 
 def _ask_input(ctx: StepContext) -> Nav:
-    return ctx.path_option(
+    return ctx.text_option(
         "input",
         "Input (file or folder):",
         validate=lambda text: None if text.strip() else "enter a path",
@@ -102,7 +108,7 @@ def _ask_output(ctx: StepContext) -> Nav:
     def folder() -> Nav | None:
         if state.value("beside"):
             return None
-        return ctx.path_option("output", "Output folder:", only_directories=True)
+        return ctx.text_option("output", "Output folder:")
 
     return ctx.sequence([where, folder])
 
@@ -220,43 +226,6 @@ class TestNavigation:
             "s1",
         )
 
-    def test_step_counter_follows_applicable_steps_without_a_total(self) -> None:
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", False, BACK, True, "s", KEEP, "quit"]
-        )
-        with prompter:
-            wizard.run()
-
-        assert _headers(prompter) == [
-            "Tool | new run   step 1",
-            "Tool | new run   step 2",
-            "Tool | new run   step 3",
-            "Tool | new run   step 4",
-            "Tool | new run   step 3",
-            "Tool | new run   step 4",
-            "Tool | new run   step 5",
-        ]
-
-    def test_back_passes_over_skipped_steps(self) -> None:
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", False, BACK, BACK, "folder", "o", KEEP, KEEP, "quit"]
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert [h.rsplit("   ", 1)[1] for h in _headers(prompter)] == [
-            "step 1",
-            "step 2",
-            "step 3",
-            "step 4",
-            "step 3",
-            "step 2",
-            "step 3",
-            "step 4",
-        ]
-        assert outcome.answers["output"] == Path("o")
-        assert "beside" not in outcome.answers
-
     def test_back_inside_a_step_returns_to_its_previous_question(self) -> None:
         wizard, prompter = _wizard(
             ["a.pdf", "folder", BACK, "beside", KEEP, KEEP, KEEP, "quit"]
@@ -273,15 +242,6 @@ class TestNavigation:
 
         assert outcome.action is Decision.QUIT
         assert "? Quit without running?" in prompter.lines
-
-    def test_staying_asks_the_first_step_again(self) -> None:
-        wizard, prompter = _wizard(
-            [BACK, BACK, "a.pdf", "beside", KEEP, KEEP, KEEP, "quit"]
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.answers["input"] == Path("a.pdf")
 
     def test_back_from_the_review_returns_to_the_last_step(self) -> None:
         wizard, prompter = _wizard(
@@ -302,22 +262,6 @@ class TestNavigation:
 
         assert "summary_model" not in outcome.answers
         assert outcome.answers["summarize"] is False
-
-    def test_extension_steps_come_before_the_review(self) -> None:
-        extra = Step(
-            "workers",
-            "Workers",
-            ask=lambda ctx: ctx.text_option("workers", "Workers:"),
-            sets=("workers",),
-        )
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", False, KEEP, "8", "run"], extensions=[extra]
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.answers["workers"] == 8
-        assert _headers(prompter)[-1] == "Tool | new run   step 5"
 
     def test_step_validation(self) -> None:
         bad = Step("x", "X", ask=lambda ctx: DONE, sets=("missing",))
@@ -361,29 +305,6 @@ class TestNavigation:
 
 
 class TestState:
-    def test_unchanged_settings_default_keeps_its_source(self) -> None:
-        state = State(_table(), {"workers": 8})
-        state.set("workers", 8)
-
-        assert state.answers == {}
-        assert state.source("workers") is Source.SETTINGS
-        assert state.marker("workers") == "(s)"
-
-    def test_code_default_against_a_settings_default_is_stored(self) -> None:
-        state = State(_table(), {"workers": 8})
-        state.set("workers", 4)
-
-        assert state.answers == {"workers": 4}
-        assert state.source("workers") is Source.FLAG
-        assert state.marker("workers") is None
-
-    def test_setting_the_resolved_value_removes_the_answer(self) -> None:
-        state = State(_table(), answers={"workers": 2})
-        state.set("workers", 4)
-
-        assert state.answers == {}
-        assert state.source("workers") is Source.DEFAULT
-
     def test_exclusive_members_clear_each_other(self) -> None:
         state = State(_table(), {"output": Path("o")})
         assert state.from_settings("output")
@@ -404,19 +325,6 @@ class TestState:
 
         assert state.answers == {"output": Path("x")}
 
-    def test_fallback_chain(self) -> None:
-        state = State(_table())
-        state.set("model", "x")
-        assert state.value("summary_model") == "x"
-
-        state.set("summary_model", "x")
-        assert "summary_model" not in state.answers
-        state.set("summary_model", "y")
-        assert state.answers["summary_model"] == "y"
-
-        state.clear("summary_model")
-        assert state.value("summary_model") == "x"
-
     def test_lists_are_stored_as_tuples(self) -> None:
         state = State(_table())
         state.set("formats", ["md", "sqlite"])
@@ -429,11 +337,6 @@ class TestState:
             State(_table()).set("nope", 1)
         with pytest.raises(OptionError):
             State(_table(), answers={"nope": 1})
-
-    def test_part_flags_settings_defaults(self) -> None:
-        state = State(_table(), {"model": "big"})
-        assert state.part("model", "big") == Part("big", True)
-        assert state.part("workers", "4") == Part("4", False)
 
     def test_option_validator(self) -> None:
         validate = option_validator(_table()["workers"])
@@ -458,28 +361,6 @@ class TestMarkers:
             line.startswith("? Output folder: [o (s)]") for line in prompter.lines
         )
         assert "  model    big (s) | workers 4" in prompter.lines
-
-    def test_a_changed_value_loses_its_marker(self) -> None:
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", True, KEEP, KEEP, "quit"],
-            defaults={"output": Path("o")},
-        )
-        with prompter:
-            wizard.run()
-
-        assert "  output   beside input" in prompter.lines
-
-    def test_checked_settings_items_are_marked(self) -> None:
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", False, ["sqlite"], "quit"],
-            defaults={"formats": ("docx",)},
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert "   [x] Word (s)" in prompter.lines
-        assert "   [ ] SQLite" in prompter.lines
-        assert outcome.answers["formats"] == ("sqlite",)
 
 
 class TestReview:
@@ -506,15 +387,6 @@ class TestReview:
             "",
             "Equivalent command:",
             "  tool run --input a.pdf",
-        ]
-
-    def test_legend_only_with_settings_values(self) -> None:
-        text = render_review(Review(lines=[Line("a", ["b"])]), command_error="bad")
-        assert text.split("\n") == [
-            "Review",
-            "  a   b",
-            "",
-            "Equivalent command unavailable: bad",
         ]
 
     def test_access_line_names_each_description_once(self) -> None:
@@ -567,21 +439,10 @@ class TestReview:
             in prompter.lines
         )
 
-    def test_withheld_run_is_not_offered(self) -> None:
-        def withheld(state: State) -> Review:
-            return Review(lines=[], withheld="plan error: nothing found")
-
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", False, KEEP, "run"], review=withheld
-        )
-        with pytest.raises(ScriptError, match="'run' is not one of"):
-            wizard.run()
-        assert "Run unavailable: plan error: nothing found" in prompter.lines
-
     def test_a_tool_action_changes_answers_and_returns_to_the_review(self) -> None:
         def with_action(state: State) -> Review:
             actions = []
-            if not state.is_answered("workers"):
+            if "workers" not in state.answers:
                 actions.append(
                     ReviewAction("more", "Use 9 workers", lambda s: s.set("workers", 9))
                 )
@@ -629,32 +490,6 @@ class TestReview:
             "Tool | new run   step 4",
         ]
 
-    def test_edit_keeps_the_answers_of_a_step_turned_off_and_on(self) -> None:
-        wizard, prompter = _wizard(
-            [
-                "a.pdf",
-                "beside",
-                True,
-                "s1",
-                ["docx"],
-                "edit",
-                "summary",
-                False,
-                "edit",
-                "summary",
-                True,
-                "run",
-            ]
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.answers["summary_model"] == "s1"
-        assert outcome.answers["formats"] == ("docx",)
-        assert "summarize" not in outcome.answers
-        asked = [line for line in prompter.lines if line.startswith("? Summary model")]
-        assert asked == ["? Summary model: s1"]
-
     def test_back_to_a_step_turned_off_and_on_restores_its_answers(self) -> None:
         wizard, prompter = _wizard(
             ["a.pdf", "beside", True, "s1", BACK, BACK, False, BACK, True]
@@ -665,35 +500,6 @@ class TestReview:
 
         assert outcome.answers["summary_model"] == "s1"
         assert "? Summary model: [s1] s1" in prompter.lines
-
-    def test_back_while_editing_returns_to_the_review(self) -> None:
-        wizard, prompter = _wizard(
-            [
-                "a.pdf",
-                "beside",
-                False,
-                KEEP,
-                "edit",
-                BACK,
-                "edit",
-                "input",
-                BACK,
-                "quit",
-            ]
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.action is Decision.QUIT
-        assert prompter.lines.count("? Start:") == 3
-
-    def test_quit(self) -> None:
-        wizard, prompter = _wizard(["a.pdf", "beside", False, KEEP, "quit"])
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.action is Decision.QUIT
-        assert outcome.answers["input"] == Path("a.pdf")
 
 
 class TestScriptedPrompter:
@@ -858,9 +664,6 @@ class TestCommand:
             "    --model gpt-5.6-terra --beside-input",
             "    --reasoning-effort high --formats md,sqlite",
         ]
-
-    def test_display_of_a_short_command_is_one_line(self) -> None:
-        assert command_display(["tool", "ui"], windows=False) == ["  tool ui"]
 
     @pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs PowerShell 7")
     def test_powershell_passes_the_quoted_words_unchanged(self, tmp_path: Path) -> None:

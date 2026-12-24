@@ -172,6 +172,10 @@ def test_profile_sizes_without_cap() -> None:
         (9000, 9000),
         "none",
     )
+    assert resolve_target_size(5000, 7000, "google", "m", "original", cfg) == (
+        (5000, 7000),
+        "none",
+    )
 
 
 @pytest.mark.parametrize(
@@ -210,7 +214,7 @@ def test_guarded_payload_without_limit_keeps_format() -> None:
     image = Image.new("L", (16, 16), 200)
     data, mime, fallback = guarded_payload(image, "png", 95, 0)
     assert (mime, fallback) == ("image/png", False)
-    assert data.startswith(b"\x89PNG")
+    assert Image.open(io.BytesIO(data)).format == "PNG"
 
 
 def test_fingerprint_ignores_key_order() -> None:
@@ -259,14 +263,6 @@ def test_changed_image_settings_compares_every_key_for_the_same_model() -> None:
     ]
 
 
-def test_changed_image_settings_takes_extra_derived_keys() -> None:
-    switched = {**_SWITCHED, "llm_detail": "high"}
-    recorded = {**_RECORDED, "llm_detail": "original"}
-    assert changed_image_settings(recorded, switched) == ["llm_detail"]
-    derived = MODEL_DERIVED_IMAGE_KEYS | {"llm_detail"}
-    assert changed_image_settings(recorded, switched, derived) == []
-
-
 def test_downscale_log_names_sizes_and_policy() -> None:
     provenance = {
         "source_width": 800,
@@ -283,3 +279,11 @@ def test_downscale_log_names_sizes_and_policy() -> None:
     assert line.startswith("page 3: image 300.0 dpi 800x1200")
     assert "sent unknown dpi 400x600" in line
     assert line.endswith("reason model_cap (model-x, openai-original-10k-v1)")
+
+
+def test_changed_image_settings_takes_extra_derived_keys() -> None:
+    switched = {**_SWITCHED, "llm_detail": "high"}
+    recorded = {**_RECORDED, "llm_detail": "original"}
+    assert changed_image_settings(recorded, switched) == ["llm_detail"]
+    derived = MODEL_DERIVED_IMAGE_KEYS | {"llm_detail"}
+    assert changed_image_settings(recorded, switched, derived) == []

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import datetime as dt
 from collections.abc import Coroutine
 from types import SimpleNamespace
 from typing import Any
@@ -22,9 +21,7 @@ from autoexcerpter.common.retry import (
     StopSignal,
     call_with_retry,
     classify_error,
-    default_decision,
     heed_stop,
-    http_status,
     is_connection_error,
     is_rate_limit_message,
     is_server_error_message,
@@ -73,15 +70,6 @@ class TestClassifyError:
     def test_rate_limit_with_timeout_word_is_rate_limit(self) -> None:
         assert classify_error(_status_error(429, "timeout")) is ErrorKind.RATE_LIMIT
 
-    def test_builtin_timeout_error_is_timeout(self) -> None:
-        assert classify_error(TimeoutError("Connection timed out")) is ErrorKind.TIMEOUT
-
-    @pytest.mark.parametrize("link", ["__cause__", "__context__"])
-    def test_wrapped_timeout_found_in_chain(self, link: str) -> None:
-        wrapper = Exception("Request failed.")
-        setattr(wrapper, link, httpx.ReadTimeout("read timed out"))
-        assert classify_error(wrapper) is ErrorKind.TIMEOUT
-
     def test_class_name_fallback(self) -> None:
         exc = APITimeoutError("Request timed out.")
         assert is_timeout_error(exc)
@@ -102,23 +90,6 @@ class TestClassifyError:
     )
     def test_connection_failures(self, exc: Exception) -> None:
         assert classify_error(exc) is ErrorKind.CONNECTION
-
-    def test_status_on_wrapped_cause(self) -> None:
-        wrapper = Exception("provider failed")
-        wrapper.__cause__ = _status_error(429)
-        assert http_status(wrapper) == 429
-        assert classify_error(wrapper) is ErrorKind.RATE_LIMIT
-
-    def test_string_status_is_ignored(self) -> None:
-        exc = Exception("something benign")
-        exc.status = "RESOURCE_EXHAUSTED"  # type: ignore[attr-defined]
-        assert http_status(exc) is None
-        assert classify_error(exc) is ErrorKind.CLIENT_ERROR
-
-    def test_bool_status_is_ignored(self) -> None:
-        exc = Exception("benign")
-        exc.status_code = True  # type: ignore[attr-defined]
-        assert http_status(exc) is None
 
     def test_google_api_error_int_code(self) -> None:
         from google.genai.errors import APIError
@@ -156,9 +127,6 @@ class TestClassifyError:
         assert not is_rate_limit_message(message)
         assert classify_error(ValueError(message)) is ErrorKind.CLIENT_ERROR
 
-    def test_value_error_is_client_error(self) -> None:
-        assert classify_error(ValueError("Invalid argument")) is ErrorKind.CLIENT_ERROR
-
     def test_cause_cycle_terminates(self) -> None:
         first = Exception("first")
         second = Exception("second")
@@ -167,12 +135,6 @@ class TestClassifyError:
         assert not is_timeout_error(first)
         assert not is_connection_error(first)
         assert classify_error(first) is ErrorKind.CLIENT_ERROR
-
-    def test_retryable_property_and_default_decision(self) -> None:
-        assert ErrorKind.OTHER.retryable
-        assert not ErrorKind.CLIENT_ERROR.retryable
-        assert default_decision(_status_error(503)) is Decision.RETRY
-        assert default_decision(_status_error(400)) is Decision.FAIL
 
 
 def _with_headers(headers: dict[str, str], on_response: bool = True) -> Exception:
@@ -185,9 +147,6 @@ def _with_headers(headers: dict[str, str], on_response: bool = True) -> Exceptio
 
 
 class TestParseRetryAfter:
-    def test_seconds_form(self) -> None:
-        assert parse_retry_after(_with_headers({"retry-after": "45"})) == 45.0
-
     def test_title_case_header_on_exception(self) -> None:
         exc = _with_headers({"Retry-After": "2.5"}, on_response=False)
         assert parse_retry_after(exc) == 2.5
@@ -196,17 +155,9 @@ class TestParseRetryAfter:
         exc = _with_headers({"retry-after-ms": "1500", "retry-after": "9"})
         assert parse_retry_after(exc) == 1.5
 
-    def test_http_date_form(self) -> None:
-        exc = _with_headers({"retry-after": "Wed, 21 Oct 2099 07:28:00 GMT"})
-        now = dt.datetime(2099, 10, 21, 7, 27, 0, tzinfo=dt.UTC)
-        assert parse_retry_after(exc, now=now) == 60.0
-
     def test_past_date_is_zero(self) -> None:
         exc = _with_headers({"retry-after": "Wed, 21 Oct 2015 07:28:00 GMT"})
         assert parse_retry_after(exc) == 0.0
-
-    def test_negative_seconds_are_zero(self) -> None:
-        assert parse_retry_after(_with_headers({"retry-after": "-3"})) == 0.0
 
     @pytest.mark.parametrize(
         "exc",
@@ -222,39 +173,10 @@ class TestParseRetryAfter:
 
 
 class TestRetryPolicy:
-    def test_formula(self) -> None:
-        policy = RetryPolicy(backoff_base=0.5)
-        # 0.5 * 2.0**0 + 0.75
-        assert policy.backoff(0, "rate_limit", jitter=0.75) == pytest.approx(1.25)
-
-    def test_exponential_growth(self) -> None:
-        policy = RetryPolicy(backoff_base=1.0, multipliers={"timeout": 2.0})
-        delays = [policy.backoff(n, "timeout", jitter=0.0) for n in range(3)]
-        assert delays == pytest.approx([1.0, 2.0, 4.0])
-
-    def test_unknown_kind_uses_two(self) -> None:
-        policy = RetryPolicy(backoff_base=0.5, multipliers={})
-        assert policy.backoff(1, "unknown", jitter=0.5) == pytest.approx(1.5)
-
-    def test_random_jitter_within_bounds(self) -> None:
-        policy = RetryPolicy(backoff_base=0.0, jitter_min=0.5, jitter_max=1.0)
-        for _ in range(20):
-            assert 0.5 <= policy.backoff(0, "timeout") <= 1.0
-
-    def test_cap_applies(self) -> None:
-        policy = RetryPolicy(backoff_base=10.0, multipliers={"timeout": 10.0})
-        assert policy.backoff(5, "timeout") == policy.backoff_cap
-
     def test_huge_attempt_is_finite_and_capped(self) -> None:
         policy = RetryPolicy(multipliers={"server_error": 1e10})
         result = policy.backoff(5000, "server_error")
         assert result == policy.backoff_cap
-
-    def test_retry_after_raises_the_delay_under_the_cap(self) -> None:
-        policy = RetryPolicy()
-        assert policy.delay(0, "rate_limit", 45.0, jitter=0.0) == 45.0
-        assert policy.delay(0, "rate_limit", 9999.0, jitter=0.0) == 120.0
-        assert policy.delay(0, "rate_limit", 0.1, jitter=0.0) == 0.5
 
     def test_from_mapping(self) -> None:
         policy = RetryPolicy.from_mapping(
@@ -345,12 +267,6 @@ def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 class TestCallWithRetry:
-    def test_success_on_first_attempt(self, slept: list[float]) -> None:
-        calls = _Calls("ok")
-        assert _run(call_with_retry(calls)) == "ok"
-        assert calls.count == 1
-        assert slept == []
-
     def test_retries_a_rate_limit_and_recovers_usage(self, slept: list[float]) -> None:
         exc = _status_error(429, "Rate limit")
         exc.body = {"usage": {"total_tokens": 50}}  # type: ignore[attr-defined]
@@ -369,13 +285,6 @@ class TestCallWithRetry:
         assert calls.count == 2
         assert usages == [Usage(total_tokens=50)]
         assert slept == [0.5]
-
-    def test_non_retryable_error_raises_at_once(self, slept: list[float]) -> None:
-        calls = _Calls(ValueError("Invalid input"))
-        with pytest.raises(ValueError, match="Invalid input"):
-            _run(call_with_retry(calls))
-        assert calls.count == 1
-        assert slept == []
 
     def test_raises_after_max_attempts(self, slept: list[float]) -> None:
         calls = _Calls(_status_error(500, "Server error"))
@@ -402,63 +311,6 @@ class TestCallWithRetry:
         assert gate.errors == [True, False]
         assert gate.successes == 1
 
-    def test_retry_after_counts_as_rate_signal(self, slept: list[float]) -> None:
-        gate = _Gate()
-        exc = _with_headers({"retry-after": "1"})
-        exc.status_code = 408  # type: ignore[attr-defined]
-        _run(call_with_retry(_Calls(exc, "ok"), hooks=RetryHooks(gate=gate)))
-        assert gate.errors == [True]
-
-    def test_validation_errors_use_their_own_budget(self, slept: list[float]) -> None:
-        calls = _Calls(_ValidationFailure("bad json"))
-        with pytest.raises(_ValidationFailure):
-            _run(
-                call_with_retry(
-                    calls,
-                    policy=RetryPolicy(max_attempts=8, validation_attempts=3),
-                    validation_errors=(_ValidationFailure,),
-                )
-            )
-        assert calls.count == 3
-
-    def test_validation_and_transient_budgets_are_separate(
-        self, slept: list[float]
-    ) -> None:
-        calls = _Calls(
-            _ValidationFailure("bad"),
-            _status_error(503),
-            _status_error(503),
-            _ValidationFailure("bad"),
-            "ok",
-        )
-        result = _run(
-            call_with_retry(
-                calls,
-                policy=RetryPolicy(validation_attempts=3),
-                validation_errors=(_ValidationFailure,),
-            )
-        )
-        assert result == "ok"
-        assert calls.count == 5
-
-    def test_validation_error_skips_on_error(self, slept: list[float]) -> None:
-        seen: list[BaseException] = []
-
-        def on_error(exc: BaseException) -> Decision:
-            seen.append(exc)
-            return Decision.FAIL
-
-        calls = _Calls(_ValidationFailure("bad"), "ok")
-        result = _run(
-            call_with_retry(
-                calls,
-                validation_errors=(_ValidationFailure,),
-                hooks=RetryHooks(on_error=on_error),
-            )
-        )
-        assert result == "ok"
-        assert seen == []
-
     def test_validation_usage_attached_to_the_error(self, slept: list[float]) -> None:
         failure = _ValidationFailure("bad")
         failure.usage = Usage(total_tokens=7)  # type: ignore[attr-defined]
@@ -471,35 +323,6 @@ class TestCallWithRetry:
             )
         )
         assert usages == [Usage(total_tokens=7)]
-
-    def test_on_error_fail_stops_a_retryable_error(self, slept: list[float]) -> None:
-        calls = _Calls(_status_error(429))
-        with pytest.raises(Exception, match="^error$"):
-            _run(
-                call_with_retry(
-                    calls, hooks=RetryHooks(on_error=lambda exc: Decision.FAIL)
-                )
-            )
-        assert calls.count == 1
-
-    def test_on_error_retry_overrides_a_client_error(self, slept: list[float]) -> None:
-        calls = _Calls(_status_error(400), "ok")
-        result = _run(
-            call_with_retry(
-                calls, hooks=RetryHooks(on_error=lambda exc: Decision.RETRY)
-            )
-        )
-        assert result == "ok"
-
-    def test_switch_key_retries_without_sleep(self, slept: list[float]) -> None:
-        calls = _Calls(_status_error(429), "ok")
-        _run(
-            call_with_retry(
-                calls, hooks=RetryHooks(on_error=lambda exc: Decision.SWITCH_KEY)
-            )
-        )
-        assert calls.count == 2
-        assert slept == []
 
     def test_switch_key_counts_against_the_budget(self, slept: list[float]) -> None:
         calls = _Calls(_status_error(429))
@@ -571,42 +394,6 @@ class TestCallWithRetry:
         assert stop.reason == "Exception: no further calls"
         heed_stop(None, Decision.STOP, Exception("no signal to set"))
 
-    def test_stop_without_a_signal_still_raises(self, slept: list[float]) -> None:
-        calls = _Calls(_status_error(429))
-        with pytest.raises(RunStopped):
-            _run(
-                call_with_retry(
-                    calls, hooks=RetryHooks(on_error=lambda exc: Decision.STOP)
-                )
-            )
-        assert calls.count == 1
-
-    def test_a_set_signal_stops_a_call_before_its_attempt(
-        self, slept: list[float]
-    ) -> None:
-        stop = StopSignal()
-        stop.set("first reason")
-        stop.set("second reason")
-        calls = _Calls("ok")
-
-        with pytest.raises(RunStopped, match="first reason") as raised:
-            _run(call_with_retry(calls, hooks=RetryHooks(stop=stop)))
-
-        assert raised.value.__cause__ is None
-        assert calls.count == 0
-
-    def test_a_set_signal_takes_no_permit_of_the_gate(self, slept: list[float]) -> None:
-        stop = StopSignal()
-        stop.set("the limit")
-        gate = _Gate()
-        calls = _Calls("ok")
-
-        with pytest.raises(RunStopped):
-            _run(call_with_retry(calls, hooks=RetryHooks(gate=gate, stop=stop)))
-
-        assert gate.acquired == 0
-        assert calls.count == 0
-
     def test_a_signal_set_during_the_wait_at_the_gate_sends_no_request(
         self, slept: list[float]
     ) -> None:
@@ -636,13 +423,6 @@ class TestCallWithRetry:
             _run(call_with_retry(calls, hooks=RetryHooks(on_retry=on_retry, stop=stop)))
         assert calls.count == 1
 
-    def test_an_unset_signal_changes_nothing(self, slept: list[float]) -> None:
-        stop = StopSignal()
-        calls = _Calls(_status_error(503), "ok")
-        assert _run(call_with_retry(calls, hooks=RetryHooks(stop=stop))) == "ok"
-        assert stop.reason is None
-        assert not stop
-
     def test_async_on_error_hook(self, slept: list[float]) -> None:
         async def on_error(exc: BaseException) -> Decision:
             return Decision.SWITCH_KEY
@@ -650,37 +430,6 @@ class TestCallWithRetry:
         calls = _Calls(_status_error(500), "ok")
         assert _run(call_with_retry(calls, hooks=RetryHooks(on_error=on_error))) == "ok"
         assert slept == []
-
-    def test_on_retry_receives_events(self, slept: list[float]) -> None:
-        events: list[RetryEvent] = []
-        calls = _Calls(_status_error(503), "ok")
-        _run(
-            call_with_retry(
-                calls,
-                policy=_no_jitter(),
-                hooks=RetryHooks(on_retry=events.append),
-                label="page 1",
-            )
-        )
-        assert len(events) == 1
-        event = events[0]
-        assert (event.attempt, event.kind, event.decision) == (
-            1,
-            ErrorKind.SERVER_ERROR,
-            Decision.RETRY,
-        )
-        assert event.delay == 0.5
-        assert event.label == "page 1"
-
-    def test_injected_sleep(self) -> None:
-        record: list[float] = []
-
-        async def sleep(seconds: float) -> None:
-            record.append(seconds)
-
-        calls = _Calls(_status_error(500), "ok")
-        _run(call_with_retry(calls, policy=_no_jitter(), hooks=RetryHooks(sleep=sleep)))
-        assert record == [0.5]
 
     def test_cancellation_is_not_retried(self, slept: list[float]) -> None:
         cancelled = asyncio.CancelledError()

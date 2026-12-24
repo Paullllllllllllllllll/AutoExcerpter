@@ -25,9 +25,7 @@ from autoexcerpter.spec import (
     ModelSpec,
 )
 
-IMAGE = BatchRequest(
-    custom_id="page-0", image_base64="AAAA", mime_type="image/jpeg", order_index=0
-)
+IMAGE = BatchRequest(custom_id="page-0", image_base64="AAAA", mime_type="image/jpeg")
 
 
 def _kwargs(provider: str, model: str, **options: Any) -> dict[str, Any]:

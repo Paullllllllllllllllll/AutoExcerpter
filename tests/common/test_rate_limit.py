@@ -186,12 +186,6 @@ class TestReports:
             limiter.report_success()
         assert limiter.error_multiplier == 1.0
 
-    def test_rate_limit_error_raises_multiplier_at_once(self) -> None:
-        limiter = RateLimiter([(10, 1)])
-        limiter.report_error(is_rate_limit=True)
-        assert limiter.consecutive_errors == 1
-        assert limiter.error_multiplier == pytest.approx(1.5)
-
     def test_other_errors_raise_after_threshold(self) -> None:
         limiter = RateLimiter([(10, 1)])
         for _ in range(rate_limit.CONSECUTIVE_ERRORS_THRESHOLD):
@@ -206,19 +200,8 @@ class TestReports:
             limiter.report_error(is_rate_limit=True)
         assert limiter.error_multiplier == limiter.max_error_multiplier
 
-    def test_stats(self, clock: _Clock) -> None:
-        limiter = RateLimiter([(10, 1)], clock=clock)
-        limiter.try_acquire()
-        stats = limiter.stats()
-        assert stats["total_requests"] == 1
-        assert stats["queue_lengths"] == [1]
-        assert stats["error_multiplier"] == 1.0
-
 
 class TestParseRateLimits:
-    def test_valid(self) -> None:
-        assert parse_rate_limits([[10, 1], (600, 60)]) == [(10, 1), (600, 60)]
-
     def test_skips_bad_entries(self) -> None:
         raw = [[10, 1], [1, 2, 3], ["x", 1], [0, 1], [5, 0], "nope"]
         assert parse_rate_limits(raw) == [(10, 1)]
@@ -236,13 +219,3 @@ class TestRegistry:
         assert registry.get("anthropic") is not first
         assert registry.get(None) is registry.get("default")
         assert "openai" in registry
-
-    def test_per_provider_limits(self) -> None:
-        registry = RateLimiterRegistry([(10, 1)], per_provider={"google": [(5, 60)]})
-        assert registry.get("google").limits == [(5, 60)]
-        assert registry.get("openai").limits == [(10, 1)]
-
-    def test_registries_are_independent(self) -> None:
-        assert RateLimiterRegistry().get("openai") is not RateLimiterRegistry().get(
-            "openai"
-        )

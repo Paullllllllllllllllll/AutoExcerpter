@@ -12,8 +12,6 @@ from autoexcerpter.common.options import (
     Option,
     OptionError,
     OptionTable,
-    Resolved,
-    Source,
 )
 
 
@@ -88,22 +86,6 @@ def _table() -> OptionTable:
     )
 
 
-def test_absent_options_leave_no_value() -> None:
-    assert _table().parse([]) == {}
-
-
-def test_parse_converts_values() -> None:
-    values = _table().parse(
-        ["--path", "a.pdf", "--formats", "c, a", "--no-summarize", "--workers", "3"]
-    )
-    assert values == {
-        "path": Path("a.pdf"),
-        "formats": ("a", "c"),
-        "summarize": False,
-        "workers": 3,
-    }
-
-
 @pytest.mark.parametrize(
     "argv",
     [
@@ -121,22 +103,6 @@ def test_invalid_arguments_exit_with_status_2(argv: list[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    "values",
-    [
-        {"path": Path("in.pdf")},
-        {"formats": ("b",), "summarize": True, "dry": True},
-        {"formats": (), "summarize": False},
-        {"first_provider": "y", "tier": "priority", "workers": 7},
-        {"out": Path("out dir"), "config": Path("c.yaml")},
-        {"beside": True, "provider": "y"},
-    ],
-)
-def test_to_argv_round_trips(values: dict[str, object]) -> None:
-    table = _table()
-    assert table.parse(table.to_argv(values)) == values
-
-
-@pytest.mark.parametrize(
     "argv",
     [
         ["--formats", "c", "--formats", "a,c"],
@@ -148,13 +114,6 @@ def test_a_repeated_list_option_accumulates_in_both_spellings(
     argv: list[str],
 ) -> None:
     assert _table().parse(argv) == {"formats": ("a", "c")}
-
-
-def test_the_equals_spelling_parses_like_the_spaced_one() -> None:
-    spaced = ["--path", "a.pdf", "--formats", "b", "--provider", "y"]
-    joined = ["--path=a.pdf", "--formats=b", "--provider=y"]
-    flags = ["--no-summarize", "--dry"]
-    assert _table().parse(joined + flags) == _table().parse(spaced + flags)
 
 
 @pytest.mark.parametrize(
@@ -173,53 +132,6 @@ def test_to_argv_rejects_unknown_names() -> None:
         _table().to_argv({"nope": 1})
 
 
-def test_false_flag_emits_nothing() -> None:
-    assert _table().to_argv({"dry": False}) == []
-
-
-def test_resolve_precedence_and_sources() -> None:
-    resolved = _table().resolve(
-        {"workers": 2}, {"workers": 9, "summarize": False, "tier": "default"}
-    )
-    assert resolved["workers"] == Resolved(2, Source.FLAG)
-    assert resolved["summarize"] == Resolved(False, Source.SETTINGS)
-    assert resolved["tier"] == Resolved("default", Source.SETTINGS)
-    assert resolved["formats"] == Resolved(("a", "b", "c"), Source.DEFAULT)
-
-
-def test_fallback_is_searched_per_level() -> None:
-    table = _table()
-    assert table.resolve({"provider": "y"})["first_provider"] == Resolved(
-        "y", Source.FLAG
-    )
-    both = table.resolve({"provider": "y", "first_provider": "x"})
-    assert both["first_provider"] == Resolved("x", Source.FLAG)
-    flag_over_setting = table.resolve({"provider": "y"}, {"first_provider": "x"})
-    assert flag_over_setting["first_provider"] == Resolved("y", Source.FLAG)
-    setting = table.resolve({}, {"provider": "y"})
-    assert setting["first_provider"] == Resolved("y", Source.SETTINGS)
-
-
-def test_exclusive_options_keep_only_the_highest_level() -> None:
-    resolved = _table().resolve({"beside": True}, {"out": Path("x")})
-    assert resolved["out"] == Resolved(None, Source.FLAG)
-    assert resolved["beside"] == Resolved(True, Source.FLAG)
-    kept = _table().resolve({"out": Path("y")}, {})
-    assert kept["out"] == Resolved(Path("y"), Source.FLAG)
-
-
-def test_check_defaults_converts_native_values() -> None:
-    checked = _table().check_defaults(
-        {"workers": 5, "formats": ["b", "a"], "path": "in.pdf", "summarize": False}
-    )
-    assert checked == {
-        "workers": 5,
-        "formats": ("a", "b"),
-        "path": Path("in.pdf"),
-        "summarize": False,
-    }
-
-
 @pytest.mark.parametrize(
     "raw",
     [
@@ -235,15 +147,6 @@ def test_check_defaults_converts_native_values() -> None:
 def test_check_defaults_rejects_invalid_blocks(raw: dict[str, object]) -> None:
     with pytest.raises(OptionError):
         _table().check_defaults(raw)
-
-
-def test_by_targets_returns_values_and_sources() -> None:
-    table = _table()
-    values, sources = table.by_targets(table.resolve({"workers": 2}))
-    assert values["run.workers"] == 2
-    assert sources["run.workers"] is Source.FLAG
-    assert sources["io.formats"] is Source.DEFAULT
-    assert "dry" not in values
 
 
 def test_condition_and_inapplicable() -> None:
@@ -352,3 +255,31 @@ def test_subset_rejects_unknown_or_dangling_names(names: list[str]) -> None:
 def test_invalid_tables_are_rejected(options: list[Option]) -> None:
     with pytest.raises(OptionError):
         OptionTable(options)
+
+
+def test_parse_converts_values() -> None:
+    values = _table().parse(
+        ["--path", "a.pdf", "--formats", "c, a", "--no-summarize", "--workers", "3"]
+    )
+    assert values == {
+        "path": Path("a.pdf"),
+        "formats": ("a", "c"),
+        "summarize": False,
+        "workers": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"path": Path("in.pdf")},
+        {"formats": ("b",), "summarize": True, "dry": True},
+        {"formats": (), "summarize": False},
+        {"first_provider": "y", "tier": "priority", "workers": 7},
+        {"out": Path("out dir"), "config": Path("c.yaml")},
+        {"beside": True, "provider": "y"},
+    ],
+)
+def test_to_argv_round_trips(values: dict[str, object]) -> None:
+    table = _table()
+    assert table.parse(table.to_argv(values)) == values

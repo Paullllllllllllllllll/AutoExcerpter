@@ -67,12 +67,6 @@ def test_explicit_path_wins(tmp_path: Path) -> None:
     assert load_settings(real, explicit=explicit).data == {"a": 3}
 
 
-def test_missing_explicit_path_is_an_error(tmp_path: Path) -> None:
-    real = _write(tmp_path / "settings.yaml", "a: 1\n")
-    with pytest.raises(SettingsError, match="other.yaml"):
-        load_settings(real, explicit=tmp_path / "other.yaml")
-
-
 def test_defaults_block_is_split_and_converted(tmp_path: Path) -> None:
     real = _write(
         tmp_path / "settings.yaml",

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
+from autoexcerpter.common.rate_limit import RateLimiterRegistry
 from autoexcerpter.common.testing import (
     FakeRequest,
     LaunchEntry,
@@ -18,6 +21,7 @@ from autoexcerpter.common.testing import (
     is_loopback_address,
     is_secret_env_var,
     launches_entry,
+    skip_waits,
 )
 
 ENTRY = LaunchEntry(
@@ -173,3 +177,18 @@ class TestScriptedChatModel:
         assert reply.content == '{"a": 1}'
         assert parsed == {"a": 1}
         assert [r.structured is not None for r in requests] == [False, True]
+
+
+def test_skipped_waits_end_a_rate_limit_wait_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    skip_waits(monkeypatch)
+    limiter = RateLimiterRegistry([(1, 3600)]).get("openai")
+    started = time.perf_counter()
+
+    async def main() -> float:
+        await limiter.acquire()
+        return await limiter.acquire()
+
+    assert asyncio.run(main()) >= 3600
+    assert time.perf_counter() - started < 5
