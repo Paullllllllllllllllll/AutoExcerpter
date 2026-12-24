@@ -76,7 +76,7 @@ from autoexcerpter.events import (
     RunEvents,
 )
 from autoexcerpter.imaging.settings import resolve_image_settings
-from autoexcerpter.llm import CallEnv
+from autoexcerpter.llm import CallEnv, CapabilityError, ensure_image_support
 from autoexcerpter.llm.options import request_plan, response_format_for
 from autoexcerpter.llm.schemas import SchemaFileError
 from autoexcerpter.llm.types import PhaseModel
@@ -625,6 +625,20 @@ def _key_warning(missing: MissingKey, *, batch: bool = False) -> str:
     )
 
 
+def _check_images(job: ItemJob) -> None:
+    """Refuse a transcription model known not to accept images.
+
+    Raises:
+        ConfigurationError: The capability table or the custom endpoint says
+            that the model takes no image input.
+    """
+    phase = job.transcription
+    try:
+        ensure_image_support(phase.name, phase.supports_vision)
+    except CapabilityError as exc:
+        raise ConfigurationError(str(exc)) from exc
+
+
 def _check_batch(
     spec: RunSpec, job: ItemJob, settings: Settings, args: argparse.Namespace | None
 ) -> None:
@@ -958,6 +972,7 @@ def plan(
             that batch cannot serve a :class:`ConfigurationError`.
     """
     job = _job(spec, settings)
+    _check_images(job)
     if spec.run.batch:
         _check_batch(spec, job, settings, args)
     unset = missing_keys(job, settings, batch=spec.run.batch, args=args)

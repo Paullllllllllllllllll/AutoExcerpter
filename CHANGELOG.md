@@ -1,5 +1,10 @@
 # Changelog
 
+- **v1.19.0** (24 December 2026) -- A run whose transcription model is known not to
+  accept images, such as `o3-mini`, or whose custom endpoint sets
+  `supports_vision: false`, now stops at planning with exit code 2 instead of failing
+  page by page. A model name the capability table does not know still runs, with a
+  warning. The shared modules lose four functions no tool called.
 - **v1.18.2** (24 December 2026) -- `autoexcerpter --help` and the help of every command
   start in about half the time, since the run command and the libraries behind it now
   load only when a run starts. Runs behave as before.

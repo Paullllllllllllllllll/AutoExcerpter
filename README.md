@@ -1,4 +1,4 @@
-# AutoExcerpter v1.18.2
+# AutoExcerpter v1.19.0
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -229,7 +229,7 @@ option but the OpenRouter provider, for example as `model` or
 | --- | --- |
 | 0 | every item completed or, under `--batch`, was submitted, or nothing was left to do |
 | 1 | an item failed (a refused or unresolved batch submission and an unexpected error included), or another run leases an item (the final message names each blocked item with its reason and a lease with its expiry; an item waiting for a batch is named but does not change the exit code) |
-| 2 | usage or configuration error (invalid flags or settings, an input without a PDF or image folder, several items without `--all`, `--select` or `--files`, a `--select` or `--files` that matches nothing, two items with one output name in one folder, a stored document in the output folder that belongs to another input of the same name, summaries on without a summary format, an unset API key variable in a real run, a database the store refuses, `--batch` on a provider without a batch API, a schema file that cannot replace the packaged one, see [Schemas](#schemas)) |
+| 2 | usage or configuration error (invalid flags or settings, an input without a PDF or image folder, several items without `--all`, `--select` or `--files`, a `--select` or `--files` that matches nothing, two items with one output name in one folder, a stored document in the output folder that belongs to another input of the same name, summaries on without a summary format, an unset API key variable in a real run, a transcription model without image input, a database the store refuses, `--batch` on a provider without a batch API, a schema file that cannot replace the packaged one, see [Schemas](#schemas)) |
 | 3 | stopped: a provider will serve no further calls of this run; the units not yet stored stay as they were, no further item starts, and the final error line names the reason and the units and items left unprocessed |
 | 130 | interrupted (Ctrl+C, or Ctrl+Break on Windows) |
 
@@ -533,7 +533,9 @@ model name in order and the first match wins, so specific names
 (`gpt-5.6-terra`) precede general ones (`gpt-5`); a `provider:` or Google
 `models/` prefix is removed first. A rule sets image input, structured output,
 reasoning and the documented effort levels, verbosity, sampling parameters,
-the Flex tier, context and output limits and image size caps. Any model name is
+the Flex tier, context and output limits and image size caps. A transcription model
+that the table lists without image input (`o3-mini`), or whose custom endpoint sets
+`supports_vision: false`, stops at planning with exit code 2. Any other model name is
 accepted. One that no rule matches, or that the vendor does not document
 (`gpt-5.3`, `glm-flash-latest`), gets a conservative profile (no image input,
 no structured output, no reasoning parameters) and a warning.

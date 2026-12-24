@@ -1,15 +1,22 @@
-"""The capability check of the transcription model."""
+"""The image check of the transcription model."""
 
 import pytest
 
-from autoexcerpter.llm.capabilities import (
-    CapabilityError,
-    detect_capabilities,
-    ensure_image_support,
+from autoexcerpter.llm.capabilities import CapabilityError, ensure_image_support
+
+
+@pytest.mark.parametrize(
+    ("model", "declared"),
+    [("gpt-4o", None), ("gpt-7-foo", None), ("my-model", True)],
+    ids=["known", "unknown", "endpoint"],
 )
+def test_a_model_that_may_take_images_passes(model: str, declared: bool | None) -> None:
+    ensure_image_support(model, declared)
 
 
-def test_a_model_without_image_input_is_refused() -> None:
-    ensure_image_support("gpt-4o", detect_capabilities("gpt-4o"))
-    with pytest.raises(CapabilityError, match="o3-mini.*does not support image inputs"):
-        ensure_image_support("o3-mini", detect_capabilities("o3-mini"))
+@pytest.mark.parametrize(("model", "declared"), [("o3-mini", None), ("gpt-4o", False)])
+def test_a_model_without_image_input_is_refused(
+    model: str, declared: bool | None
+) -> None:
+    with pytest.raises(CapabilityError, match=f"{model}.*does not support image"):
+        ensure_image_support(model, declared)

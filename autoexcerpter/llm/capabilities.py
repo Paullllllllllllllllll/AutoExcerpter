@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Literal, cast
 
 from autoexcerpter.common import capabilities as engine
-from autoexcerpter.common.capabilities import Capabilities, CapabilityError
+from autoexcerpter.common.capabilities import UNKNOWN, Capabilities, CapabilityError
 from autoexcerpter.common.capability_table import ORIGINAL_MAX_SIDE, TABLE
 
 ImageDetail = Literal["auto", "high", "low"]
@@ -34,13 +34,20 @@ def detect_capabilities(model_name: str) -> ProviderCapabilities:
     return engine.resolve_capabilities(model_name, TABLE)
 
 
-def ensure_image_support(model_name: str, capabilities: ProviderCapabilities) -> None:
-    """Raise ``CapabilityError`` unless the model accepts image input."""
-    if not capabilities.supports_vision:
+def ensure_image_support(model_name: str, declared: bool | None = None) -> None:
+    """Raise ``CapabilityError`` for a model known not to accept images.
+
+    *declared* is the image support a custom endpoint declares, None without
+    an endpoint. A model that no rule of the table matches passes, since its
+    image support is unknown.
+    """
+    if declared is None:
+        capabilities = detect_capabilities(model_name)
+        declared = capabilities.supports_vision or capabilities.family == UNKNOWN
+    if not declared:
         raise CapabilityError(
             f"Model '{model_name}' does not support image inputs. "
-            "Choose an image-capable model (e.g., gpt-5, gpt-4o, claude, gemini) "
-            "or use a text-only flow."
+            "Choose an image-capable model for the transcription."
         )
 
 

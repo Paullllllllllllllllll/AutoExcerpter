@@ -102,6 +102,16 @@ def _view(database: Path, view: str) -> list[dict[str, Any]]:
     return read_rows(database, view, order_by=order)
 
 
+def test_a_plan_needs_images_of_the_transcription_model_only(make_pdf: MakePdf) -> None:
+    pdf = make_pdf("book.pdf")
+
+    with pytest.raises(core.ConfigurationError, match="'o3-mini'.*image") as caught:
+        _plan(pdf, transcription_model="o3-mini", dry_run=True)
+
+    assert caught.value.exit_code == ExitCode.USAGE
+    assert _plan(pdf, summary_model="o3-mini").to_process
+
+
 def test_discover_finds_pdfs_and_image_folders(
     tmp_path: Path, make_pdf: MakePdf
 ) -> None:
