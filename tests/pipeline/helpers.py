@@ -25,7 +25,7 @@ from autoexcerpter.pipeline.progress import PageProgress
 from autoexcerpter.pipeline.types import ItemSpec
 from autoexcerpter.pipeline.units import DocumentHandle, Stamp
 
-MODEL = "gpt-5-mini"
+MODEL = "gpt-5.4-mini"
 STAMP = Stamp(MODEL, "openai")
 
 

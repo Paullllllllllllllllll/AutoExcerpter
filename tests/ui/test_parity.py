@@ -361,7 +361,7 @@ def own_summary_model(ws: Workspace) -> Script:
     answers[5:10] = [
         "openai",
         "<other>",
-        "gpt-4o",
+        "gpt-unlisted",
         "json",
         "customize",
         "8000",
@@ -403,7 +403,7 @@ def custom_images_and_parameters(ws: Workspace) -> Script:
         "own",
         "openai",
         "<other>",
-        "gpt-4o",
+        "gpt-unlisted",
         "json",
         "customize",
         "3000",

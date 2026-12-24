@@ -161,6 +161,7 @@ MODEL_SUGGESTIONS: Mapping[str, tuple[str, ...]] = {
         DEFAULT_MODEL,
         "gpt-6-sol",
         "gpt-6-astra",
+        "gpt-6.1-terra",
         "gpt-6.1-sol",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
@@ -170,12 +171,25 @@ MODEL_SUGGESTIONS: Mapping[str, tuple[str, ...]] = {
         "gpt-5.6-sol",
         "gpt-5.5",
     ),
-    "anthropic": ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
-    "google": ("gemini-3.7-flash", "gemini-3.1-pro", "gemini-3.5-flash"),
+    "anthropic": (
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+    ),
+    "google": (
+        "gemini-helium",
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+    ),
     "openrouter": (
-        "openai/gpt-5.6-luna",
-        "anthropic/claude-sonnet-5-5",
-        "google/gemini-3.1-pro",
+        "openai/gpt-6-luna",
+        "anthropic/claude-sonnet-5.6",
+        "google/gemini-helium",
+        "qwen/qwen3.8-flash",
+        "mistralai/mistral-large-4-0",
     ),
 }
 

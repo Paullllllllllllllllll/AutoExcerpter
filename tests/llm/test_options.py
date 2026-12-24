@@ -46,9 +46,9 @@ def _options(**changes: Any) -> dict[str, Any]:
         ),
         pytest.param(
             "openai",
-            "gpt-4o",
+            "gpt-unlisted",
             _options(temperature=0.5, top_p=0.9),
-            # The default tier goes to every OpenAI model, gpt-4o included.
+            # The default tier goes to every OpenAI model, listed or not.
             {
                 "max_output_tokens": 128000,
                 "service_tier": "default",
@@ -59,7 +59,7 @@ def _options(**changes: Any) -> dict[str, Any]:
         ),
         pytest.param(
             "anthropic",
-            "claude-sonnet-4-5",
+            "claude-haiku-4-5",
             FULL,
             {
                 "max_tokens": 128000,
@@ -87,7 +87,7 @@ def _options(**changes: Any) -> dict[str, Any]:
         ),
         pytest.param(
             "google",
-            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
             # A Gemini 2 budget is the effort's share of the output limit.
             _options(reasoning={"effort": "minimal"}),
             {
@@ -187,7 +187,7 @@ def test_invoke_kwargs_per_provider(
 
 
 def test_anthropic_without_an_output_limit_takes_the_model_maximum() -> None:
-    kwargs = build_invoke_kwargs("anthropic", "claude-sonnet-4-5", {})
+    kwargs = build_invoke_kwargs("anthropic", "claude-haiku-4-5", {})
     assert kwargs == {"max_tokens": 64000}
 
 
@@ -208,8 +208,8 @@ def test_reasoning_and_verbosity_need_a_mapping_with_the_key() -> None:
 
 
 def test_top_p_is_sent_only_when_given_and_supported() -> None:
-    assert "top_p" not in build_invoke_kwargs("openai", "gpt-4o", {})
-    supported = build_invoke_kwargs("openai", "gpt-4o", {"top_p": 0.5})
+    assert "top_p" not in build_invoke_kwargs("openai", "gpt-unlisted", {})
+    supported = build_invoke_kwargs("openai", "gpt-unlisted", {"top_p": 0.5})
     assert supported["top_p"] == 0.5
     rejected = build_invoke_kwargs(
         "anthropic", "claude-haiku-4-5", {"top_p": 0.5, "reasoning": {"effort": "none"}}
@@ -219,14 +219,13 @@ def test_top_p_is_sent_only_when_given_and_supported() -> None:
 
 def test_anthropic_effort_steps_down_to_a_level_the_family_has() -> None:
     sent = {
-        ("claude-opus-4-5", "max"): "high",
         ("claude-opus-4-6", "xhigh"): "high",
         ("claude-opus-4-6", "max"): "max",
         ("claude-sonnet-4-6", "xhigh"): "high",
         ("claude-opus-4-7", "xhigh"): "xhigh",
         ("claude-haiku-5-5", "minimal"): "low",
         ("claude-haiku-5-5", "none"): None,
-        ("claude-sonnet-4-5", "high"): None,
+        ("claude-haiku-4-5", "high"): None,
     }
     for (model, effort), expected in sent.items():
         options = {"reasoning": {"effort": effort}}
@@ -253,7 +252,6 @@ def test_an_effort_the_model_lacks_becomes_one_it_documents(
         ("openai", "gpt-6-luna", "minimal"): "low",
         ("openai", "gpt-6-luna", "none"): "none",
         ("openai", "gpt-5.5", "max"): "xhigh",
-        ("openai", "gpt-5", "none"): "minimal",
         ("openai", "gpt-5.5-pro", "low"): "medium",
         ("google", "gemini-3.1-pro", "minimal"): "low",
         ("google", "gemini-3-flash", "minimal"): "minimal",
@@ -273,21 +271,13 @@ def test_an_effort_the_model_lacks_becomes_one_it_documents(
     assert sum(dated in record.getMessage() for record in caplog.records) == 1
 
 
-def test_opus_45_sends_its_effort_beside_the_thinking_budget() -> None:
-    kwargs = build_invoke_kwargs(
-        "anthropic", "claude-opus-4-5", {"reasoning": {"effort": "medium"}}
-    )
-    assert kwargs["thinking"] == {"type": "enabled", "budget_tokens": 4096}
-    assert kwargs["output_config"] == {"effort": "medium"}
-
-
 def test_thinking_budget_stays_below_the_output_limit() -> None:
     def thinking(max_output_tokens: int) -> Any:
         options = {
             "max_output_tokens": max_output_tokens,
             "reasoning": {"effort": "high"},
         }
-        kwargs = build_invoke_kwargs("anthropic", "claude-sonnet-4-5", options)
+        kwargs = build_invoke_kwargs("anthropic", "claude-haiku-4-5", options)
         return kwargs.get("thinking")
 
     assert thinking(4000) == {"type": "enabled", "budget_tokens": 3744}
@@ -297,9 +287,9 @@ def test_thinking_budget_stays_below_the_output_limit() -> None:
 @pytest.mark.parametrize(
     ("provider", "model", "effort", "expected"),
     [
-        ("anthropic", "claude-sonnet-4-5", "minimal", 1024),
-        ("anthropic", "claude-sonnet-4-5", "max", 32768),
-        ("google", "gemini-2.5-flash", "max", 24576),
+        ("anthropic", "claude-haiku-4-5", "minimal", 1024),
+        ("anthropic", "claude-haiku-4-5", "max", 32768),
+        ("google", "gemini-2.5-flash-lite", "max", 24576),
     ],
 )
 def test_minimal_and_max_take_the_nearest_thinking_budget(
@@ -319,7 +309,7 @@ def test_anthropic_effort_copied_onto_the_model_merges_with_the_format() -> None
 
     model = ChatAnthropic(
         api_key="test-key",  # type: ignore[arg-type]
-        model="claude-sonnet-4-5",  # type: ignore[call-arg]
+        model="claude-haiku-4-5",  # type: ignore[call-arg]
         max_tokens=1024,
     )
     copied = model.model_copy(
@@ -349,11 +339,11 @@ def test_anthropic_effort_copied_onto_the_model_merges_with_the_format() -> None
     [
         (None, "openai", "gpt-5.6-terra", "schema"),
         (None, "openai", "gpt-5.2-pro", "json"),
-        (None, "anthropic", "claude-sonnet-4-5", "schema"),
+        (None, "anthropic", "claude-haiku-4-5", "schema"),
         (None, "custom", "org/model", "json"),
         ("schema", "custom", "org/model", "schema"),
         ("json", "openai", "gpt-5.6-terra", "json"),
-        ("text", "google", "gemini-2.5-flash", "text"),
+        ("text", "google", "gemini-3.6-flash", "text"),
     ],
 )
 def test_response_format_for(

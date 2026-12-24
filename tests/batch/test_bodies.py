@@ -82,7 +82,7 @@ def test_an_openai_summary_sends_the_page_text_with_the_context() -> None:
 def test_an_anthropic_request_caches_the_system_prompt_and_enforces_the_schema() -> (
     None
 ):
-    phase = _phase(model="claude-sonnet-4-5")
+    phase = _phase(model="claude-haiku-4-5")
     plan = build_plan(phase, ROLE_SUMMARY)
     body = plan.body(TEXT)
     schema, prompt = summary_prompt(None, "schema")
@@ -105,7 +105,7 @@ def test_an_anthropic_request_caches_the_system_prompt_and_enforces_the_schema()
 def test_prompt_caching_settings_shape_the_batch_bodies() -> None:
     off = PromptCaching(enabled=False, openai_retention="24h")
     hour = PromptCaching(anthropic_ttl="1h", openai_retention="24h")
-    claude = _phase(model="claude-sonnet-4-5")
+    claude = _phase(model="claude-haiku-4-5")
     gpt = _phase(model="gpt-5.6-terra")
 
     assert (
@@ -124,7 +124,7 @@ def test_prompt_caching_settings_shape_the_batch_bodies() -> None:
 
 
 def test_an_anthropic_transcription_sends_the_image_alone() -> None:
-    body = build_plan(_phase(model="claude-sonnet-4-5"), ROLE_TRANSCRIPTION).body(IMAGE)
+    body = build_plan(_phase(model="claude-haiku-4-5"), ROLE_TRANSCRIPTION).body(IMAGE)
     assert body["messages"][0]["content"] == [
         {
             "type": "image",
@@ -134,7 +134,7 @@ def test_an_anthropic_transcription_sends_the_image_alone() -> None:
 
 
 def test_a_google_request_enforces_the_schema_with_and_without_thinking() -> None:
-    plain = _phase(model="gemini-2.5-flash-lite")
+    plain = _phase(model="gemini-2.5-flash-lite", reasoning_effort="none")
     body = build_plan(plain, ROLE_SUMMARY).body(TEXT)
     schema, _prompt = summary_prompt(None, "schema")
     assert "thinking_config" not in _kwargs(plain)
@@ -142,7 +142,7 @@ def test_a_google_request_enforces_the_schema_with_and_without_thinking() -> Non
     assert body["config"]["response_json_schema"] == schema_body(schema)
     assert body["contents"] == [{"role": "user", "parts": [{"text": "## Page text"}]}]
 
-    thinking = _phase(model="gemini-3-pro-preview")
+    thinking = _phase(model="gemini-3.1-pro-preview")
     config = build_plan(thinking, ROLE_SUMMARY).body(TEXT)["config"]
     assert config["thinking_config"] == _kwargs(thinking)["thinking_config"]
     assert config["response_json_schema"] == schema_body(schema)

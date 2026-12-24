@@ -373,9 +373,9 @@ def test_resets_are_offered_only_without_a_settings_default(pdf: Path) -> None:
 
 
 def _tuned(pdf: Path, block: Sequence[Any]) -> list[Any]:
-    """Answers with gpt-4o and customized parameters: tokens, temperature, top p."""
+    """Answers with an unlisted model and customized parameters."""
     answers = _pdf_answers(pdf, "run")
-    answers[6:10] = ["<other>", "gpt-4o", KEEP, "customize", *block, KEEP]
+    answers[6:10] = ["<other>", "gpt-unlisted", KEEP, "customize", *block, KEEP]
     return answers
 
 
@@ -623,7 +623,7 @@ def test_custom_parameters_and_own_summary_model(pdf: Path) -> None:
     answers[5:10] = [
         "openai",
         "<other>",
-        "gpt-4o",
+        "gpt-unlisted",
         "json",
         "customize",
         "8000",
@@ -635,7 +635,7 @@ def test_custom_parameters_and_own_summary_model(pdf: Path) -> None:
         "own",
         "anthropic",
         "<other>",
-        "claude-sonnet-4-5",
+        "claude-haiku-4-5",
         KEEP,
         "text",
         "recommended",
@@ -644,12 +644,15 @@ def test_custom_parameters_and_own_summary_model(pdf: Path) -> None:
     run = _run(answers, _session(environ={**KEYS, "ANTHROPIC_API_KEY": "x"}))
     spec = run.spec()
     transcription = spec.transcription_model
-    assert (transcription.model, transcription.max_output_tokens) == ("gpt-4o", 8000)
+    assert (transcription.model, transcription.max_output_tokens) == (
+        "gpt-unlisted",
+        8000,
+    )
     assert (transcription.temperature, transcription.top_p) == (0.4, 0.9)
     assert transcription.service_tier == "priority"
     assert transcription.response_format == "json"
     summary = spec.summary_model
-    assert (summary.provider, summary.model) == ("anthropic", "claude-sonnet-4-5")
+    assert (summary.provider, summary.model) == ("anthropic", "claude-haiku-4-5")
     assert summary.response_format == "text"
     assert run.outcome.action is Decision.COPY
     _assert_round_trip(run)
@@ -839,7 +842,7 @@ def test_original_detail_is_offered_only_where_the_pages_take_it(
     [
         ("openrouter", "openrouter:qwen/qwen3.5-flash-02-23", True),
         ("openai", "gpt-6-luna", True),
-        ("openai", "gpt-4o", False),
+        ("openai", "gpt-unlisted", False),
     ],
 )
 def test_the_effort_is_asked_where_the_request_carries_it(

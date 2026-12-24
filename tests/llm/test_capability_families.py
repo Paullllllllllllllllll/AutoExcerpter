@@ -22,7 +22,7 @@ def _recorded(value: Any) -> Any:
 
 def test_the_table_matches_the_recorded_capabilities() -> None:
     rows: list[dict[str, Any]] = json.loads(_DATA.read_text(encoding="utf-8"))
-    assert len(rows) > 300
+    assert len(rows) > 150
     for row in rows:
         model = row["model"]
         caps = detect_capabilities(model)

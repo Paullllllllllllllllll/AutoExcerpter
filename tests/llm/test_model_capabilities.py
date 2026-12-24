@@ -14,7 +14,9 @@ def test_a_model_that_may_take_images_passes(model: str, declared: bool | None) 
     ensure_image_support(model, declared)
 
 
-@pytest.mark.parametrize(("model", "declared"), [("o3-mini", None), ("gpt-4o", False)])
+@pytest.mark.parametrize(
+    ("model", "declared"), [("gpt-6.2-cyber", None), ("gpt-4o", False)]
+)
 def test_a_model_without_image_input_is_refused(
     model: str, declared: bool | None
 ) -> None:

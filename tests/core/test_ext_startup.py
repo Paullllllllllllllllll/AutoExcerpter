@@ -275,20 +275,20 @@ def test_the_caller_builds_its_client_through_an_attempt_with_the_model(
     recorder = RecordingExt().install(monkeypatch)
     script = helpers.install(monkeypatch, [{"a": 1}])
 
-    caller = ModelCaller("summary", helpers.phase("gpt-5-mini"), helpers.env())
+    caller = ModelCaller("summary", helpers.phase("gpt-5.4-mini"), helpers.env())
 
     (opened,) = recorder.opened
     assert recorder.attempts == []
     assert opened.client is caller.model
     assert not opened.released
-    assert opened.identity.model == "gpt-5-mini"
+    assert opened.identity.model == "gpt-5.4-mini"
     assert len(script.constructions) == 1
 
     asyncio.run(caller.call(MESSAGES, REQUEST, label="p1"))
 
     (entered,) = recorder.attempts
     assert entered.identity == ext.Identity(
-        "openai", "OPENAI_API_KEY", "summary", model="gpt-5-mini"
+        "openai", "OPENAI_API_KEY", "summary", model="gpt-5.4-mini"
     )
     assert len(script.constructions) == 1
 

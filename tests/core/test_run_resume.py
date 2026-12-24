@@ -237,7 +237,7 @@ CASES: dict[str, Case] = {
     ),
     "input_changed": Case(_input_changed, {}, "none", BOTH, BOTH),
     "model_changed": Case(
-        _page_failed, {"transcription_model": "gpt-5-mini"}, "partial", [1], [1]
+        _page_failed, {"transcription_model": "gpt-5.4-mini"}, "partial", [1], [1]
     ),
     "model_family_changed": Case(_page_failed, ANTHROPIC, "partial", [1], [1]),
     "model_family_and_image_setting_changed": Case(

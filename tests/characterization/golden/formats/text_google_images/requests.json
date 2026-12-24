@@ -5,7 +5,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -39,7 +42,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -71,7 +77,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -103,7 +112,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -135,7 +147,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -167,7 +182,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -201,7 +219,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -233,7 +254,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -265,7 +289,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -297,7 +324,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -329,7 +359,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -363,7 +396,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -395,7 +431,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -427,7 +466,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -459,7 +501,10 @@
       "bound": {},
       "kwargs": {
         "max_output_tokens": 65536,
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {

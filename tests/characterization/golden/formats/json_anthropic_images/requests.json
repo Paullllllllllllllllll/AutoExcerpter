@@ -34,7 +34,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 0,
       "provider": "anthropic",
       "role": "transcription",
@@ -72,7 +72,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 0,
       "provider": "anthropic",
       "role": "summary",
@@ -112,7 +112,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 1,
       "provider": "anthropic",
       "role": "transcription",
@@ -152,7 +152,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 1,
       "provider": "anthropic",
       "role": "transcription",
@@ -190,7 +190,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 1,
       "provider": "anthropic",
       "role": "summary",
@@ -230,7 +230,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 2,
       "provider": "anthropic",
       "role": "transcription",
@@ -268,7 +268,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 2,
       "provider": "anthropic",
       "role": "summary",
@@ -306,7 +306,7 @@
           "type": "human"
         }
       ],
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "page": 2,
       "provider": "anthropic",
       "role": "summary",
@@ -319,7 +319,7 @@
       "kwargs": {
         "api_key": "<env:ANTHROPIC_API_KEY>",
         "max_retries": 0,
-        "model": "claude-sonnet-4-5",
+        "model": "claude-haiku-4-5",
         "timeout": 900
       },
       "role": "summary"
@@ -329,7 +329,7 @@
       "kwargs": {
         "api_key": "<env:ANTHROPIC_API_KEY>",
         "max_retries": 0,
-        "model": "claude-sonnet-4-5",
+        "model": "claude-haiku-4-5",
         "timeout": 900
       },
       "role": "transcription"

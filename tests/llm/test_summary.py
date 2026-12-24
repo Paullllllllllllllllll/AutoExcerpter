@@ -57,7 +57,7 @@ def _summarize(manager: SummaryManager, page: int = 3) -> dict[str, Any]:
     [
         ("openai", "gpt-5.6-terra"),
         ("openrouter", "anthropic/claude-sonnet-4.5"),
-        ("anthropic", "claude-sonnet-4-5"),
+        ("anthropic", "claude-haiku-4-5"),
         ("google", "gemini-2.5-flash-lite"),
     ],
 )
@@ -76,7 +76,7 @@ def test_user_message_shape_per_provider(
 
 @pytest.mark.parametrize(
     ("provider", "model"),
-    [("anthropic", "claude-sonnet-4-5"), ("openai", "gpt-5.6-terra")],
+    [("anthropic", "claude-haiku-4-5"), ("openai", "gpt-5.6-terra")],
 )
 def test_only_anthropic_marks_the_system_prompt_for_caching(
     monkeypatch: pytest.MonkeyPatch, provider: str, model: str

@@ -26,12 +26,12 @@ def _resolve(argv: list[str], settings: Settings | None = None) -> Resolution:
     [
         ("gpt-5.6-luna", "openai"),
         ("o3-mini", "openai"),
-        ("claude-sonnet-4-5", "anthropic"),
-        ("gemini-2.5-flash", "google"),
-        ("models/gemini-2.5-flash", "google"),
+        ("claude-haiku-4-5", "anthropic"),
+        ("gemini-3.6-flash", "google"),
+        ("models/gemini-3.6-flash", "google"),
         ("gemma-4-31b-it", "google"),
         ("anthropic/claude-sonnet-4.5", "openrouter"),
-        ("anthropic:claude-sonnet-4-5", "anthropic"),
+        ("anthropic:claude-haiku-4-5", "anthropic"),
         ("openrouter:google/gemma-3-27b-it", "openrouter"),
         ("ft:gpt-4o-mini:org:id", "openai"),
         ("my-local-model", "openai"),
@@ -41,12 +41,12 @@ def test_infer_provider(model: str, provider: str) -> None:
     assert infer_provider(model) == provider
 
 
-@pytest.mark.parametrize("model", ["models/gemini-2.5-flash", "gemma-4-31b-it"])
+@pytest.mark.parametrize("model", ["models/gemini-3.6-flash", "gemma-4-31b-it"])
 def test_routing_agrees_with_capability_resolution(model: str) -> None:
     assert infer_provider(model) == detect_capabilities(model).provider_name == "google"
 
 
-@pytest.mark.parametrize("model", ["models/gemini-2.5-flash", "gemma-4-31b-it"])
+@pytest.mark.parametrize("model", ["models/gemini-3.6-flash", "gemma-4-31b-it"])
 def test_google_ids_reach_the_google_client_from_the_model_flag(
     model: str, mock_api_keys: None
 ) -> None:
@@ -74,7 +74,7 @@ def test_default_arguments_resolve_to_openai_from_the_code_default() -> None:
 
 
 def test_claude_model_selects_anthropic_and_its_key_variable() -> None:
-    resolution = _resolve(["--model", "claude-sonnet-4-5"])
+    resolution = _resolve(["--model", "claude-haiku-4-5"])
     model = resolution.spec.transcription_model
     assert model.provider == "anthropic"
     assert resolution.sources["transcription_model.provider"] is Source.FLAG
@@ -86,10 +86,10 @@ def test_claude_model_selects_anthropic_and_its_key_variable() -> None:
 @pytest.mark.parametrize(
     ("model", "provider", "name"),
     [
-        ("gemini-2.5-flash", "google", "gemini-2.5-flash"),
+        ("gemini-3.6-flash", "google", "gemini-3.6-flash"),
         ("anthropic/claude-sonnet-4.5", "openrouter", "anthropic/claude-sonnet-4.5"),
-        ("anthropic:claude-sonnet-4-5", "anthropic", "claude-sonnet-4-5"),
-        ("google:gemini-2.5-flash", "google", "gemini-2.5-flash"),
+        ("anthropic:claude-haiku-4-5", "anthropic", "claude-haiku-4-5"),
+        ("google:gemini-3.6-flash", "google", "gemini-3.6-flash"),
     ],
 )
 def test_model_flag_selects_the_provider(model: str, provider: str, name: str) -> None:
@@ -101,7 +101,7 @@ def test_model_flag_selects_the_provider(model: str, provider: str, name: str) -
 
 def test_settings_provider_yields_to_a_model_flag() -> None:
     settings = Settings(defaults={"provider": "openai"})
-    resolution = _resolve(["--model", "claude-sonnet-4-5"], settings)
+    resolution = _resolve(["--model", "claude-haiku-4-5"], settings)
     assert resolution.spec.summary_model.provider == "anthropic"
     assert resolution.sources["summary_model.provider"] is Source.FLAG
 
@@ -113,7 +113,7 @@ def test_settings_provider_stays_for_a_name_that_implies_none() -> None:
 
 
 def test_provider_flag_wins_over_a_settings_model() -> None:
-    settings = Settings(defaults={"model": "claude-sonnet-4-5"})
+    settings = Settings(defaults={"model": "claude-haiku-4-5"})
     spec = _resolve(["--provider", "openrouter"], settings).spec
     assert spec.transcription_model.provider == "openrouter"
 
@@ -124,10 +124,10 @@ def test_provider_flag_wins_over_an_implying_model_flag() -> None:
 
 
 def test_settings_model_prefix_selects_the_provider() -> None:
-    settings = Settings(defaults={"model": "anthropic:claude-sonnet-4-5"})
+    settings = Settings(defaults={"model": "anthropic:claude-haiku-4-5"})
     resolution = _resolve([], settings)
     assert resolution.spec.transcription_model.provider == "anthropic"
-    assert resolution.spec.transcription_model.model == "claude-sonnet-4-5"
+    assert resolution.spec.transcription_model.model == "claude-haiku-4-5"
     assert resolution.sources["transcription_model.provider"] is Source.SETTINGS
 
 
@@ -155,7 +155,7 @@ def test_prefix_contradicting_the_provider_flag_is_an_error() -> None:
                 "--provider",
                 "openai",
                 "--model",
-                "anthropic:claude-sonnet-4-5",
+                "anthropic:claude-haiku-4-5",
             ]
         )
 
@@ -175,7 +175,7 @@ def test_prefix_contradiction_exits_2_through_the_cli(
             "--provider",
             "openai",
             "--model",
-            "anthropic:claude-sonnet-4-5",
+            "anthropic:claude-haiku-4-5",
         ]
     )
     assert code == 2
@@ -192,8 +192,8 @@ def test_to_argv_spells_out_a_provider_the_name_does_not_imply() -> None:
     argv = to_argv(spec)
     assert "--provider" in argv
     assert parse(argv) == spec
-    implied = parse(["--input", "x", "--model", "anthropic:claude-sonnet-4-5"])
-    assert to_argv(implied) == ["--input", "x", "--model", "claude-sonnet-4-5"]
+    implied = parse(["--input", "x", "--model", "anthropic:claude-haiku-4-5"])
+    assert to_argv(implied) == ["--input", "x", "--model", "claude-haiku-4-5"]
 
 
 @pytest.mark.parametrize(
@@ -201,7 +201,7 @@ def test_to_argv_spells_out_a_provider_the_name_does_not_imply() -> None:
     [
         ({"provider": "openai"}, []),
         ({"provider": "anthropic"}, ["--provider", "openai"]),
-        ({"model": "anthropic:claude-sonnet-4-5"}, ["--model", "gpt-6-luna"]),
+        ({"model": "anthropic:claude-haiku-4-5"}, ["--model", "gpt-6-luna"]),
         ({"summary_endpoint": "local"}, ["--provider", "openai"]),
     ],
 )

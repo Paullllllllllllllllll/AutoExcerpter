@@ -28,7 +28,7 @@ def _httpx_clients(model: Any) -> list[HttpxClient]:
     ("name", "provider", "key"),
     [
         ("gpt-5.6-terra", "openai", "OPENAI_API_KEY"),
-        ("claude-sonnet-4-5", "anthropic", "ANTHROPIC_API_KEY"),
+        ("claude-haiku-4-5", "anthropic", "ANTHROPIC_API_KEY"),
     ],
 )
 def test_closing_the_env_closes_every_hooked_httpx_client(

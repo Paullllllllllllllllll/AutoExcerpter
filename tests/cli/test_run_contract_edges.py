@@ -437,7 +437,7 @@ class TestResumeJsonEmission:
         out_dir.mkdir()
         pdf_path = make_pdf("in/Item.pdf", 1)
         paths = ItemPaths.for_item("Item", out_dir)
-        _seed_transcribed(out_dir, "Item", pdf_path, "gpt-5-mini")
+        _seed_transcribed(out_dir, "Item", pdf_path, "gpt-5.4-mini")
 
         exit_code = _run_main(in_dir, out_dir, summarize=True)
 
@@ -480,7 +480,7 @@ class TestResumeJsonEmission:
         in_dir.mkdir()
         out_dir.mkdir()
         pdf_path = make_pdf("in/Item.pdf", 1)
-        _seed_transcribed(out_dir, "Item", pdf_path, "gpt-5-mini")
+        _seed_transcribed(out_dir, "Item", pdf_path, "gpt-5.4-mini")
         connection = sqlite3.connect(out_dir / DATABASE_NAME)
         with contextlib.closing(connection), connection:
             connection.execute(
@@ -517,7 +517,7 @@ class TestResumeJsonEmission:
         in_dir.mkdir()
         out_dir.mkdir()
         pdf_path = make_pdf("in/Item.pdf", 1)
-        _seed_transcribed(out_dir, "Item", pdf_path, "gpt-5-mini")
+        _seed_transcribed(out_dir, "Item", pdf_path, "gpt-5.4-mini")
         connection = sqlite3.connect(out_dir / DATABASE_NAME)
         with contextlib.closing(connection), connection:
             connection.execute(

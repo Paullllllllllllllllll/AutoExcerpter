@@ -64,7 +64,7 @@ CASES = [
     ),
     FactoryCase(
         "anthropic",
-        "claude-sonnet-4-5",
+        "claude-haiku-4-5",
         "ChatAnthropic",
         "api_key",
         "ANTHROPIC_API_KEY",

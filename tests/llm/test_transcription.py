@@ -92,7 +92,7 @@ def test_openai_request_carries_detail_and_the_enforced_schema(
 
 def test_anthropic_and_google_image_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
     anthropic, script = _manager(
-        monkeypatch, [_answer()], name="claude-sonnet-4-5", provider="anthropic"
+        monkeypatch, [_answer()], name="claude-haiku-4-5", provider="anthropic"
     )
     _transcribe(anthropic, "image/png")
     block = _image_block(script.requests[0])
@@ -158,12 +158,12 @@ def test_a_model_without_vision_is_warned_about(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        _manager(monkeypatch, [_answer()], name="o3-mini")
+        _manager(monkeypatch, [_answer()], name="gpt-6.2-cyber")
     assert "may not support image input" in caplog.text
 
     caplog.clear()
     with caplog.at_level(logging.WARNING):
-        _manager(monkeypatch, [_answer()], name="o3-mini", supports_vision=True)
+        _manager(monkeypatch, [_answer()], name="gpt-6.2-cyber", supports_vision=True)
     assert "may not support image input" not in caplog.text
 
 

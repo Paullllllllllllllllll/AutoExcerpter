@@ -47,7 +47,7 @@
     "low_max_side_px": 512,
     "max_image_bytes": 10000000,
     "max_pixels_per_page": 24000000,
-    "model_name": "claude-sonnet-4-5",
+    "model_name": "claude-haiku-4-5",
     "model_type": "anthropic",
     "native_fallback_dpi": 300,
     "payload_format": "jpeg",
@@ -217,7 +217,7 @@
     },
     "summary_model.model": {
       "source": "flag",
-      "value": "claude-sonnet-4-5"
+      "value": "claude-haiku-4-5"
     },
     "summary_model.openrouter_provider": {
       "source": "default",
@@ -285,7 +285,7 @@
     },
     "transcription_model.model": {
       "source": "flag",
-      "value": "claude-sonnet-4-5"
+      "value": "claude-haiku-4-5"
     },
     "transcription_model.openrouter_provider": {
       "source": "default",
@@ -363,7 +363,7 @@
         "role": "user"
       }
     ],
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-4-5",
     "output_config": {
       "format": {
         "schema": {
@@ -438,7 +438,7 @@
         "role": "user"
       }
     ],
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-4-5",
     "output_config": {
       "format": {
         "schema": {
@@ -513,7 +513,7 @@
         "role": "user"
       }
     ],
-    "model": "claude-sonnet-4-5",
+    "model": "claude-haiku-4-5",
     "output_config": {
       "format": {
         "schema": {
@@ -574,7 +574,7 @@
   "finalized_at": null,
   "intent_at": "<datetime>+00:00",
   "last_checked_at": null,
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "part": 1,
   "provider": "anthropic",
   "provider_status": null,
@@ -597,7 +597,7 @@
   "idx": 0,
   "kind": "summary",
   "label": "page_0001.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": null,
   "provenance": null,
   "provider": "anthropic",
@@ -619,7 +619,7 @@
   "idx": 1,
   "kind": "summary",
   "label": "page_0002.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": null,
   "provenance": null,
   "provider": "anthropic",
@@ -641,7 +641,7 @@
   "idx": 2,
   "kind": "summary",
   "label": "page_0003.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": null,
   "provenance": null,
   "provider": "anthropic",
@@ -663,7 +663,7 @@
   "idx": 0,
   "kind": "transcription",
   "label": "page_0001.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": null,
   "provenance": {
     "image_provenance": {
@@ -705,7 +705,7 @@
   "idx": 1,
   "kind": "transcription",
   "label": "page_0002.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": null,
   "provenance": {
     "image_provenance": {
@@ -747,7 +747,7 @@
   "idx": 2,
   "kind": "transcription",
   "label": "page_0003.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": null,
   "provenance": {
     "image_provenance": {

@@ -113,7 +113,7 @@ class TestConfigPaths:
 
         with image_config(sections):
             source = PdfPayloadSource(
-                pdf_path, provider="google", model_name="gemini-2.5-flash"
+                pdf_path, provider="google", model_name="gemini-3.6-flash"
             )
         with source:
             assert source.target_dpi == 200

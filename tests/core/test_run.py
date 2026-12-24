@@ -88,7 +88,7 @@ def _store_document(out: Path, name: str, input_path: Path) -> None:
                 store,
                 lease,
                 [PlannedUnit(0)],
-                transcription=("gpt-5-mini", "openai"),
+                transcription=("gpt-5.4-mini", "openai"),
                 summary=None,
             )
             await store.release(lease)
@@ -105,11 +105,13 @@ def _view(database: Path, view: str) -> list[dict[str, Any]]:
 def test_a_plan_needs_images_of_the_transcription_model_only(make_pdf: MakePdf) -> None:
     pdf = make_pdf("book.pdf")
 
-    with pytest.raises(core.ConfigurationError, match="'o3-mini'.*image") as caught:
-        _plan(pdf, transcription_model="o3-mini", dry_run=True)
+    with pytest.raises(
+        core.ConfigurationError, match="'gpt-6.2-cyber'.*image"
+    ) as caught:
+        _plan(pdf, transcription_model="gpt-6.2-cyber", dry_run=True)
 
     assert caught.value.exit_code == ExitCode.USAGE
-    assert _plan(pdf, summary_model="o3-mini").to_process
+    assert _plan(pdf, summary_model="gpt-6.2-cyber").to_process
 
 
 def test_discover_finds_pdfs_and_image_folders(
@@ -208,7 +210,7 @@ def test_every_response_format_plans_on_a_registry_provider(
     run_plan = _plan(
         make_pdf("doc.pdf"),
         transcription_provider="anthropic",
-        transcription_model="claude-sonnet-4-5",
+        transcription_model="claude-haiku-4-5",
         response_format=fmt,
     )
 

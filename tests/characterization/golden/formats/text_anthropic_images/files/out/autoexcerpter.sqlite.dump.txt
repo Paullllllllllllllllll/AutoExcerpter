@@ -40,7 +40,7 @@
     "low_max_side_px": 512,
     "max_image_bytes": 10000000,
     "max_pixels_per_page": 24000000,
-    "model_name": "claude-sonnet-4-5",
+    "model_name": "claude-haiku-4-5",
     "model_type": "anthropic",
     "native_fallback_dpi": 300,
     "payload_format": "jpeg",
@@ -118,7 +118,7 @@
   "idx": 0,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -127,7 +127,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -164,7 +164,7 @@
   "idx": 0,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -173,7 +173,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -210,7 +210,7 @@
   "idx": 0,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -219,7 +219,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -256,7 +256,7 @@
   "idx": 0,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -265,7 +265,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -302,7 +302,7 @@
   "idx": 1,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -311,7 +311,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -348,7 +348,7 @@
   "idx": 1,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -357,7 +357,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -394,7 +394,7 @@
   "idx": 1,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -403,7 +403,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -440,7 +440,7 @@
   "idx": 1,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -449,7 +449,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -486,7 +486,7 @@
   "idx": 2,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -495,7 +495,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -532,7 +532,7 @@
   "idx": 2,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -541,7 +541,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -578,7 +578,7 @@
   "idx": 2,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -587,7 +587,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -624,7 +624,7 @@
   "idx": 2,
   "kind": "summary",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -633,7 +633,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -670,7 +670,7 @@
   "idx": 0,
   "kind": "transcription",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -679,7 +679,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -716,7 +716,7 @@
   "idx": 1,
   "kind": "transcription",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -725,7 +725,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -762,7 +762,7 @@
   "idx": 2,
   "kind": "transcription",
   "latency": "<seconds>",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "provider": "anthropic",
   "raw": {
     "additional_kwargs": {},
@@ -771,7 +771,7 @@
     "invalid_tool_calls": [],
     "name": null,
     "response_metadata": {
-      "model_name": "claude-sonnet-4-5",
+      "model_name": "claude-haiku-4-5",
       "status": "completed"
     },
     "tool_calls": [],
@@ -919,7 +919,7 @@
     },
     "summary_model.model": {
       "source": "flag",
-      "value": "claude-sonnet-4-5"
+      "value": "claude-haiku-4-5"
     },
     "summary_model.openrouter_provider": {
       "source": "default",
@@ -987,7 +987,7 @@
     },
     "transcription_model.model": {
       "source": "flag",
-      "value": "claude-sonnet-4-5"
+      "value": "claude-haiku-4-5"
     },
     "transcription_model.openrouter_provider": {
       "source": "default",
@@ -1105,7 +1105,7 @@
   "idx": 0,
   "kind": "summary",
   "label": "page_001.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": "ok",
   "provenance": null,
   "provider": "anthropic",
@@ -1133,7 +1133,7 @@
   "idx": 1,
   "kind": "summary",
   "label": "page_002.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": "ok",
   "provenance": null,
   "provider": "anthropic",
@@ -1161,7 +1161,7 @@
   "idx": 2,
   "kind": "summary",
   "label": "page_003.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": "ok",
   "provenance": null,
   "provider": "anthropic",
@@ -1189,7 +1189,7 @@
   "idx": 0,
   "kind": "transcription",
   "label": "page_001.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": "ok",
   "provenance": {
     "image_provenance": {
@@ -1238,7 +1238,7 @@
   "idx": 1,
   "kind": "transcription",
   "label": "page_002.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": "ok",
   "provenance": {
     "image_provenance": {
@@ -1287,7 +1287,7 @@
   "idx": 2,
   "kind": "transcription",
   "label": "page_003.jpg",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-4-5",
   "outcome": "ok",
   "provenance": {
     "image_provenance": {

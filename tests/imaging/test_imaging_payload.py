@@ -124,5 +124,5 @@ class TestFolderPayloadSource:
 
     def test_model_name_decides_without_provider(self, tmp_path: Path) -> None:
         """Without a provider the model name selects the image settings."""
-        source = FolderPayloadSource(tmp_path, None, "gemini-2.5-flash")
+        source = FolderPayloadSource(tmp_path, None, "gemini-3.6-flash")
         assert source.model_type == "google"

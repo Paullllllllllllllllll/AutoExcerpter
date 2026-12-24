@@ -70,7 +70,7 @@ SERVER_ERROR = (
 )
 ANTHROPIC_OK = (
     b'{"id": "msg_1", "type": "message", "role": "assistant", "model":'
-    b' "claude-sonnet-4-5", "content": [{"type": "text",'
+    b' "claude-haiku-4-5", "content": [{"type": "text",'
     b' "text": "Gr\xc3\xbc\xc3\x9fe"}],'
     b' "stop_reason": "end_turn", "stop_sequence": null,'
     b' "usage": {"input_tokens": 1500, "output_tokens": 4}}'
@@ -86,7 +86,7 @@ TEXT = StructuredRequest(provider="openai", response_format="text")
 OPENAI = helpers.phase(
     "gpt-5.6-luna", "openai", options={"reasoning": {"effort": "high"}}
 )
-ANTHROPIC = helpers.phase("claude-sonnet-4-5", "anthropic")
+ANTHROPIC = helpers.phase("claude-haiku-4-5", "anthropic")
 GOOGLE = helpers.phase("gemini-3-flash", "google")
 
 

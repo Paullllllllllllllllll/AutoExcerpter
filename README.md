@@ -1,4 +1,4 @@
-# AutoExcerpter v1.19.1
+# AutoExcerpter v1.20.0
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -496,49 +496,57 @@ these reads. OpenAI caches long prompts without a breakpoint; a set
 model documents, which for GPT-5.6 and later models is a 30-minute
 `prompt_cache_options` TTL.
 
-Reasoning effort reaches OpenAI reasoning models as `reasoning.effort`. Claude
-models with adaptive thinking receive adaptive thinking and an effort level,
-other Claude reasoning models a thinking limit of 1,024 (`minimal`, `low`) to
-32,768 (`max`) tokens below the output limit; Gemini 3 models and Gemma 4
-receive a thinking level, Gemini 2 models a limit of 10 to 50 percent of the
-output limit (at most 24,576 tokens, 32,768 on Gemini 2.5 Pro), and the Gemini
-image models none. A schema stays enforced on Gemini with thinking. An effort a
-model does not document becomes the next level it does, or its highest, with one
+Reasoning effort reaches OpenAI reasoning models as `reasoning.effort`. Claude models
+with adaptive thinking receive adaptive thinking and an effort level, other Claude
+reasoning models a thinking limit of 1,024 (`minimal`, `low`) to 32,768 (`max`) tokens
+below the output limit; Gemini 3 models and Gemma 4 receive a thinking level, Gemini 2.5
+Flash-Lite a limit of 10 to 50 percent of the output limit (at most 24,576 tokens), and
+the Gemini image models none. A schema stays enforced on Gemini with thinking. An effort
+a model does not document becomes the next level it does, or its highest, with one
 warning per run: `none` and `minimal` become `low` on gpt-6-astra, gpt-6.1-sol,
-gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra, `max` becomes `xhigh` on gpt-5.5,
-`none` becomes `minimal` on gpt-5, the pro models take `medium` to `xhigh`, and
-Gemini `minimal` becomes `low` on Gemini 3.1 Pro and 3.7/3.8 Flash. o1, o1-mini
-and the chat-latest models receive no effort. OpenRouter reasoning models
-receive OpenRouter's `reasoning` object: the effort, or for Claude and Gemini
-models with a known output limit a token budget of a share of it. Custom
-endpoints receive no reasoning parameter. Verbosity reaches the GPT-5 and GPT-6
-reasoning models only, not the pro, codex or chat-latest models. Temperature and
-top-p are left out while reasoning is active and for models that reject them.
-Without `--max-output-tokens`, OpenAI, Anthropic and Google models get their
-family's output limit, and an OpenRouter model whose output limit the capability
-facts document gets that limit, which also caps a larger set one. The service
-tier is sent with OpenAI calls only; a tier given for another provider by flag
-or settings default is ignored with a warning on stderr. `flex` goes only to the
-models OpenAI lists for Flex processing (GPT-6 and 6.1 but none from 6.2 on,
-GPT-5.6, 5.5, 5.4, 5.2, 5.1, 5 and their mini, nano and pro variants where
-listed, o3, o4-mini); other models are sent no tier, with one warning per run.
+gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra, `max` becomes `xhigh` on gpt-5.5, the pro
+models take `medium` to `xhigh`, and Gemini `minimal` becomes `low` on Gemini 3.1 Pro
+and 3.7/3.8 Flash. `xhigh` and `max` reach Gemini Helium, Neon and Hydrogen as `xhigh`,
+other Gemini models as `high`. `chat-latest` receives no effort. OpenRouter reasoning
+models receive OpenRouter's `reasoning` object: a documented effort level, or for Claude
+and Gemini models without documented levels and with a known output limit a token budget
+of a share of it. Custom endpoints receive no reasoning parameter. Verbosity reaches the
+GPT-5 and GPT-6 reasoning models only, not the pro models or `chat-latest`. Temperature
+and top-p are left out while reasoning is active and for models that reject them.
+Without `--max-output-tokens`, OpenAI, Anthropic and Google models get their family's
+output limit, and an OpenRouter model whose output limit the capability facts document
+gets that limit, which also caps a larger set one. The service tier is sent with OpenAI
+calls only; a tier given for another provider by flag or settings default is ignored
+with a warning on stderr. `flex` goes only to the models OpenAI lists for Flex
+processing (GPT-6 and 6.1 but none from 6.2 on, GPT-5.6, 5.5, 5.4 and 5.2 and their mini
+and pro variants where listed); other models are sent no tier, with one warning per run.
 
 The family rules in `autoexcerpter/common/capability_table.py`, shared with
 ChronoTranscriber and ChronoMiner, feed the resolver in
-`autoexcerpter/common/capabilities.py`. The table is a base rule set with the
-records of `autoexcerpter/common/capability_facts.py` applied: each record adds,
-drops or re-matches a rule, or sets one field to the value the vendor's
-documentation states (read 13.10.2026), and names its source. Rules match the lowercased
-model name in order and the first match wins, so specific names
-(`gpt-5.6-terra`) precede general ones (`gpt-5`); a `provider:` or Google
-`models/` prefix is removed first. A rule sets image input, structured output,
-reasoning and the documented effort levels, verbosity, sampling parameters,
-the Flex tier, context and output limits and image size caps. A transcription model
-that the table lists without image input (`o3-mini`), or whose custom endpoint sets
-`supports_vision: false`, stops at planning with exit code 2. Any other model name is
-accepted. One that no rule matches, or that the vendor does not document
-(`gpt-5.3`, `glm-flash-latest`), gets a conservative profile (no image input,
-no structured output, no reasoning parameters) and a warning.
+`autoexcerpter/common/capabilities.py`. The table is a base rule set with the records of
+`autoexcerpter/common/capability_facts.py` applied: each record adds, drops or
+re-matches a rule, or sets one field to the value the vendor's documentation states
+(read 24.12.2026), and names its source. Rules match the lowercased model name in order
+and the first match wins, so specific names (`gpt-5.6-terra`) precede general ones
+(`gpt-5.6`); a `provider:` or Google `models/` prefix is removed first. A rule sets
+image input, structured output, reasoning and the documented effort levels, verbosity,
+sampling parameters, the Flex tier, context and output limits and image size caps. A
+transcription model that the table lists without image input (`gpt-6.2-cyber`), or whose
+custom endpoint sets `supports_vision: false`, stops at planning with exit code 2. Any
+other model name is accepted. One that no rule matches, that the vendor does not
+document (`gpt-5.3`, `glm-flash-latest`), or one its vendor marks as deprecated, retired
+or shut down (`gpt-4o`, `claude-sonnet-4-5`, `gemini-2.5-pro`), gets a conservative
+profile (no image input, no structured output, no reasoning parameters) and a warning.
+
+An OpenRouter model takes image input, structured output, reasoning and its effort
+levels, temperature, top-p and the context length from `common/openrouter_models.json`,
+a copy of OpenRouter's model list read on 24.12.2026; the corrections in
+`common/capability_facts.py` take precedence where the vendor documents something else.
+A variant such as `:nitro` without an entry of its own takes the entry of its model, and
+an id the copy lacks takes the rule its name matches. Output limits are not read from
+the list. `uv run python -m autoexcerpter.common.openrouter_catalog` renews the copy. As
+the shared modules are pinned, the new copy goes to all three tools with their
+manifests.
 
 The image options default to the preset of the transcription model's family.
 OpenRouter models use the family their name points to (Claude, Gemini or
@@ -1076,9 +1084,9 @@ installs without the other two. The modules cover:
 
 `common/MANIFEST.json` pins each module by its SHA-256. The tests of the modules, in
 `tests/common/`, are the same in every tool apart from the package name and have a
-manifest of their own. `tests/common/test_manifest.py` fails when a file differs from its
-manifest. A change to either folder is therefore made in all three tools, together with
-the manifests.
+manifest of their own. `tests/common/test_manifest.py` fails when a file differs from
+its manifest. A change to either folder is therefore made in all three tools, together
+with the manifests.
 
 ## Development
 

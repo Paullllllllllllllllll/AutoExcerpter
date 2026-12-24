@@ -22,7 +22,7 @@ LOG = logging.getLogger("tests.image_detail")
         ("gpt-5.4-mini", {}, "openai", None),
         ("gpt-5.4-mini", {"image_size": "gigantic"}, "openai", None),
         ("openai/gpt-5.4-mini", {"image_size": "high"}, "openrouter", None),
-        ("claude-sonnet-4-5", {"image_size": "high"}, "anthropic", None),
+        ("claude-haiku-4-5", {"image_size": "high"}, "anthropic", None),
     ],
 )
 def test_resolve_request_detail(

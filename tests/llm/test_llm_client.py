@@ -36,7 +36,7 @@ class TestBuildChatModel:
             return "model"
 
         monkeypatch.setattr(client_module, "get_chat_model", fake_get_chat_model)
-        phase = PhaseModel("gpt-5-mini", "openai", api_key_env="ALT_KEY")
+        phase = PhaseModel("gpt-5.4-mini", "openai", api_key_env="ALT_KEY")
 
         built: Any = build_chat_model(phase, Timeouts(request=600.0))
         assert built == "model"
@@ -52,7 +52,7 @@ class TestBuildChatModel:
     def test_sdk_retries_are_off(self, mock_api_keys: None) -> None:
         with patch("langchain_openai.ChatOpenAI") as mock_class:
             mock_class.return_value = MagicMock()
-            get_chat_model(LLMConfig(model="gpt-5-mini", provider="openai"))
+            get_chat_model(LLMConfig(model="gpt-5.4-mini", provider="openai"))
         assert mock_class.call_args[1]["max_retries"] == 0
 
     def test_fine_tuned_ids_keep_their_colons(
@@ -66,7 +66,7 @@ class TestBuildChatModel:
         assert mock_class.call_args[1]["model"] == model_id
 
     def test_resolve_provider_returns_the_phase_provider(self) -> None:
-        assert resolve_provider(PhaseModel("claude-sonnet-4-5", "openrouter")) == (
+        assert resolve_provider(PhaseModel("claude-haiku-4-5", "openrouter")) == (
             "openrouter"
         )
         assert resolve_provider(PhaseModel("org/model", "custom")) == "custom"
@@ -121,12 +121,12 @@ class TestGetChatModel:
         with patch("langchain_openai.ChatOpenAI") as mock_class:
             mock_class.return_value = MagicMock()
 
-            config = LLMConfig(model="gpt-5-mini", provider="openai")
+            config = LLMConfig(model="gpt-5.4-mini", provider="openai")
             get_chat_model(config)
 
             mock_class.assert_called_once()
             call_kwargs = mock_class.call_args[1]
-            assert call_kwargs["model"] == "gpt-5-mini"
+            assert call_kwargs["model"] == "gpt-5.4-mini"
             assert call_kwargs["api_key"] == "test-openai-key"
             assert call_kwargs["use_responses_api"] is True
             assert "service_tier" not in call_kwargs
@@ -146,7 +146,7 @@ class TestGetChatModel:
         with patch("langchain_google_genai.ChatGoogleGenerativeAI") as mock_class:
             mock_class.return_value = MagicMock()
 
-            config = LLMConfig(model="gemini-2.5-flash", provider="google")
+            config = LLMConfig(model="gemini-3.6-flash", provider="google")
             get_chat_model(config)
 
             mock_class.assert_called_once()
@@ -157,7 +157,7 @@ class TestGetChatModel:
     ) -> None:
         monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
         with pytest.raises(ValueError, match="Unset GOOGLE_GENAI_USE_VERTEXAI"):
-            get_chat_model(LLMConfig(model="gemini-2.5-flash", provider="google"))
+            get_chat_model(LLMConfig(model="gemini-3.6-flash", provider="google"))
 
     def test_creates_openrouter_model(self, mock_api_keys: None) -> None:
         """Creates OpenRouter model with correct base URL."""

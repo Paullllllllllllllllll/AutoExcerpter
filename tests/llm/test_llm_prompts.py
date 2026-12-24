@@ -282,10 +282,10 @@ CLAUDE_ROUTE = "anthropic/claude-sonnet-4.5"
 @pytest.mark.parametrize(
     ("provider", "model", "caching", "expected"),
     [
-        ("anthropic", "claude-sonnet-4-5", None, {"type": "ephemeral"}),
+        ("anthropic", "claude-haiku-4-5", None, {"type": "ephemeral"}),
         (
             "anthropic",
-            "claude-sonnet-4-5",
+            "claude-haiku-4-5",
             PromptCaching(anthropic_ttl="1h"),
             {"type": "ephemeral", "ttl": "1h"},
         ),
@@ -298,7 +298,7 @@ CLAUDE_ROUTE = "anthropic/claude-sonnet-4.5"
         ),
         ("openrouter", "z-ai/glm-5.3-flash", None, None),
         ("openai", "gpt-5.6-terra", None, None),
-        ("anthropic", "claude-sonnet-4-5", PromptCaching(enabled=False), None),
+        ("anthropic", "claude-haiku-4-5", PromptCaching(enabled=False), None),
     ],
 )
 def test_cache_breakpoint(
@@ -328,4 +328,4 @@ def test_openai_cache_options_need_caching_and_a_retention() -> None:
     }
     off = PromptCaching(enabled=False, openai_retention="24h")
     assert _cache_params("openai", "gpt-5.6-terra", off) is None
-    assert _cache_params("anthropic", "claude-sonnet-4-5", retained) is None
+    assert _cache_params("anthropic", "claude-haiku-4-5", retained) is None

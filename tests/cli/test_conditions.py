@@ -90,7 +90,7 @@ def test_samplers_warn_for_the_phase_whose_provider_does_not_take_them(
         "--transcription-model",
         "qwen/qwen3.5-27b",
         "--summary-model",
-        "claude-sonnet-4-5",
+        "claude-haiku-4-5",
         "--min-p",
         "0.05",
         "--top-k",

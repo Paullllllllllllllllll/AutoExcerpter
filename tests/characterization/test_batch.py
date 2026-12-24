@@ -64,7 +64,7 @@ PAGES = 3
 FAILED_PAGE = 1
 MODELS: dict[Provider, str] = {
     "openai": "gpt-5.6-terra",
-    "anthropic": "claude-sonnet-4-5",
+    "anthropic": "claude-haiku-4-5",
     "google": "gemini-2.5-flash-lite",
 }
 CREATE_CALLS: dict[Provider, str] = {

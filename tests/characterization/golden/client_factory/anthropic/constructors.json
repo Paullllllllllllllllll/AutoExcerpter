@@ -4,7 +4,7 @@
     "kwargs": {
       "api_key": "<env:ANTHROPIC_API_KEY>",
       "max_retries": 0,
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "timeout": 900
     },
     "role": "transcription"
@@ -14,7 +14,7 @@
     "kwargs": {
       "api_key": "<env:ANTHROPIC_API_KEY>",
       "max_retries": 0,
-      "model": "claude-sonnet-4-5",
+      "model": "claude-haiku-4-5",
       "timeout": 900
     },
     "role": "summary"

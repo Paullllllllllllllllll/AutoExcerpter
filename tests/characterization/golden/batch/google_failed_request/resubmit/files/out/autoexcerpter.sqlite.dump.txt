@@ -303,7 +303,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -489,7 +492,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -592,7 +598,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -679,7 +688,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -782,7 +794,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -1379,7 +1394,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -1439,7 +1457,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -1499,7 +1520,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -1642,7 +1666,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -1785,7 +1812,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [
@@ -1845,7 +1875,10 @@
         "type": "object"
       },
       "response_mime_type": "application/json",
-      "temperature": 1.0
+      "temperature": 1.0,
+      "thinking_config": {
+        "thinking_budget": 24576
+      }
     },
     "system_instruction": {
       "parts": [

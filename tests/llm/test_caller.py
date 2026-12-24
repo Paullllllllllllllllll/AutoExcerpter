@@ -274,7 +274,7 @@ def test_the_limiter_is_keyed_by_the_resolved_provider(
 ) -> None:
     helpers.install(monkeypatch, [{"a": 1}])
     env = helpers.env()
-    caller = ModelCaller("summary", helpers.phase("gpt-5-mini", None), env)
+    caller = ModelCaller("summary", helpers.phase("gpt-5.4-mini", None), env)
 
     _call(caller, _request())
 
@@ -304,7 +304,7 @@ def test_an_attempt_on_another_client_rebuilds_the_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     script = helpers.install(monkeypatch, [json.dumps(TRANSCRIPTION_ANSWER)])
-    caller = _caller(name="claude-sonnet-4-5", provider="anthropic")
+    caller = _caller(name="claude-haiku-4-5", provider="anthropic")
     second = ScriptedChatModel(
         responder=script.respond, recorder=script.record, tag="second"
     )

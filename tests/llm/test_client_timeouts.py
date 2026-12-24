@@ -25,7 +25,7 @@ class TestProviderTimeoutWiring:
             mock_class.return_value = MagicMock()
             get_chat_model(
                 LLMConfig(
-                    model="gpt-5-mini",
+                    model="gpt-5.4-mini",
                     provider="openai",
                     timeout=300,
                     connect_timeout=4.0,
@@ -92,7 +92,7 @@ class TestProviderTimeoutWiring:
         with patch("langchain_google_genai.ChatGoogleGenerativeAI") as mock_class:
             mock_class.return_value = MagicMock()
             get_chat_model(
-                LLMConfig(model="gemini-2.5-flash", provider="google", timeout=300)
+                LLMConfig(model="gemini-3.6-flash", provider="google", timeout=300)
             )
 
         assert mock_class.call_args[1]["timeout"] == 300

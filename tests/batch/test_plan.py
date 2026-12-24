@@ -32,7 +32,7 @@ def test_a_batch_plan_needs_each_phase_key(
     assert _plan(pdf).batch
 
     with pytest.raises(core.ConfigurationError, match="ANTHROPIC_API_KEY") as caught:
-        _plan(pdf, summary_model="claude-sonnet-4-5")
+        _plan(pdf, summary_model="claude-haiku-4-5")
     assert caught.value.exit_code == 2
     assert "summary batches" in str(caught.value)
 

@@ -15,7 +15,10 @@
           ],
           "type": "object"
         },
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -60,7 +63,10 @@
           "title": "Article Page Summary",
           "type": "object"
         },
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -102,7 +108,10 @@
           ],
           "type": "object"
         },
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -147,7 +156,10 @@
           "title": "Article Page Summary",
           "type": "object"
         },
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -189,7 +201,10 @@
           ],
           "type": "object"
         },
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
@@ -234,7 +249,10 @@
           "title": "Article Page Summary",
           "type": "object"
         },
-        "temperature": 1.0
+        "temperature": 1.0,
+        "thinking_config": {
+          "thinking_budget": 24576
+        }
       },
       "messages": [
         {
