@@ -4,12 +4,12 @@ A batch job submits with `run ... --batch`; a model of a provider without a batc
 API (OpenRouter, a custom endpoint) in either phase exits 2. Size a batch job from
 a sample before submitting it.
 
-The first `batch check` finalizes the transcription batch and submits the summary
-batch; the second writes the files. `--wait` repeats the check until nothing is
-pending. Its `--input` is the output folder that the submitting run's `spec` names
-(beside the input, the folder holding it). The job is two steps, `run --input <in>
---all --batch`, then `batch check --input <out> --wait`. The check follows the stored spec of the
-submitting run, so it takes no model flags.
+The first `batch check` finalizes the transcription batch and submits the
+summary batch; the second writes the files. `--wait` repeats the check until
+nothing is pending. Its `--input` is the output folder that the submitting run's
+`spec` names (beside the input, the folder holding it). The job is two steps,
+`run --input <in> --all --batch`, then `batch check --input <out> --wait`. The
+check follows the stored spec of the submitting run, so it takes no model flags.
 
 - A document submitted with `--pages` is reported as left partial, not complete;
   that is the expected outcome.

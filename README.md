@@ -398,6 +398,7 @@ defaults:
   service_tier: default
   formats: [transcription-md, summary-md, summary-docx]
   concurrency: 16
+  open_items: 1
   batch: false
   fallback_context: path/to/summary_topics.txt
 ```
@@ -502,28 +503,25 @@ other Claude reasoning models a thinking limit of 1,024 (`minimal`, `low`) to
 receive a thinking level, Gemini 2 models a limit of 10 to 50 percent of the
 output limit (at most 24,576 tokens, 32,768 on Gemini 2.5 Pro), and the Gemini
 image models none. A schema stays enforced on Gemini with thinking. An effort a
-model does not document becomes the next level it does, or its highest, with
-one warning per run: `none` and `minimal` become `low` on gpt-6-astra,
-gpt-6.1-sol, gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra, `max` becomes `xhigh`
-on gpt-5.5,
+model does not document becomes the next level it does, or its highest, with one
+warning per run: `none` and `minimal` become `low` on gpt-6-astra, gpt-6.1-sol,
+gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra, `max` becomes `xhigh` on gpt-5.5,
 `none` becomes `minimal` on gpt-5, the pro models take `medium` to `xhigh`, and
-Gemini `minimal` becomes
-`low` on Gemini 3.1 Pro and 3.7/3.8 Flash. o1, o1-mini and the chat-latest
-models receive no effort. OpenRouter reasoning models receive OpenRouter's
-`reasoning` object: the effort, or for Claude and Gemini models with a known
-output limit a token budget of a share of it. Custom endpoints receive no
-reasoning parameter.
-Verbosity reaches the GPT-5 and GPT-6 reasoning models only, not the pro,
-codex or chat-latest models. Temperature and top-p are left out while reasoning
-is active and for models that reject them. Without `--max-output-tokens`,
-OpenAI, Anthropic and Google models get their family's output limit, and an
-OpenRouter model whose output limit the capability facts document gets that
-limit, which also caps a larger set one. The service tier is sent with OpenAI
-calls only; a tier given for another provider by flag or settings default is
-ignored with a warning on stderr. `flex` goes only to the models OpenAI lists for
-Flex processing (GPT-6 and 6.1 but not 6.2, GPT-5.6, 5.5, 5.4, 5.2, 5.1, 5 and
-their mini, nano and pro variants where listed, o3, o4-mini); other models are
-sent no tier, with one warning per run.
+Gemini `minimal` becomes `low` on Gemini 3.1 Pro and 3.7/3.8 Flash. o1, o1-mini
+and the chat-latest models receive no effort. OpenRouter reasoning models
+receive OpenRouter's `reasoning` object: the effort, or for Claude and Gemini
+models with a known output limit a token budget of a share of it. Custom
+endpoints receive no reasoning parameter. Verbosity reaches the GPT-5 and GPT-6
+reasoning models only, not the pro, codex or chat-latest models. Temperature and
+top-p are left out while reasoning is active and for models that reject them.
+Without `--max-output-tokens`, OpenAI, Anthropic and Google models get their
+family's output limit, and an OpenRouter model whose output limit the capability
+facts document gets that limit, which also caps a larger set one. The service
+tier is sent with OpenAI calls only; a tier given for another provider by flag
+or settings default is ignored with a warning on stderr. `flex` goes only to the
+models OpenAI lists for Flex processing (GPT-6 and 6.1 but none from 6.2 on,
+GPT-5.6, 5.5, 5.4, 5.2, 5.1, 5 and their mini, nano and pro variants where
+listed, o3, o4-mini); other models are sent no tier, with one warning per run.
 
 The family rules in `autoexcerpter/common/capability_table.py`, shared with
 ChronoTranscriber and ChronoMiner, feed the resolver in
@@ -742,11 +740,12 @@ waits for the database. `--dry-run` reports what would be written.
 `--settings FILE` names the settings file, whose `logs_dir` receives the log.
 Exit codes: 0 when every file holds its rendering or was left as edited, 1 when
 a file could not be replaced or another run holds a document, 2 for a usage
-error, a missing or invalid settings file or a refused database. With `--json`,
-stdout carries one summary line with `dry_run`, `command` (`render`), the counts
-`databases`, `documents`, `written`, `unchanged` (files that already hold their
-rendering), `kept` (left as edited), `stale` (could not be replaced) and
-`skipped` (documents another run holds), and the `outputs` written.
+error, a missing or invalid settings file or a refused database, 130 when
+interrupted. With `--json`, stdout carries one summary line with `dry_run`,
+`command` (`render`), the counts `databases`, `documents`, `written`,
+`unchanged` (files that already hold their rendering), `kept` (left as edited),
+`stale` (could not be replaced) and `skipped` (documents another run holds), and
+the `outputs` written.
 
 ### Drop
 
@@ -778,10 +777,10 @@ would be dropped and changes nothing.
 
 Exit codes: 0 when every selected document was dropped (or would be, in a dry
 run), 1 when a document was refused, 2 for a usage error, no store at `PATH`, a
-selection that is malformed or matches nothing, or a database the store refuses.
-With `--json`, stdout carries one summary line with `database`, `selected`,
-`dropped` (names), `refused` (`doc_id`, `name`, `reason`), `deleted_files`,
-`kept_files` (`path`, `reason`) and `warnings`.
+selection that is malformed or matches nothing, or a database the store refuses,
+130 when interrupted. With `--json`, stdout carries one summary line with
+`database`, `selected`, `dropped` (names), `refused` (`doc_id`, `name`,
+`reason`), `deleted_files`, `kept_files` (`path`, `reason`) and `warnings`.
 
 ## Batch Processing
 
@@ -881,14 +880,14 @@ is not cancelled at the provider), and a run submits its pages again.
 Exit codes of `batch check`: 0 when nothing failed, 1 when a submission or a
 document failed or a submission is unresolved, 2 for a usage error, a missing
 folder, a database the store refuses, a schema file that cannot replace the
-packaged one, or an `--adopt` or `--abandon` that names nothing to act on. Its
-JSON line holds `command` (`check_batches`), the submissions `finalized`,
-`pending`, `failed` and `unresolved`, the summary batches `submitted`, the
-documents `complete`, the `outputs` written and the `usage` of the stored
-results per role, plus `adopted` or `abandoned` when the option is given. A
-document whose selected pages are done while pages outside the submitting run's
-`--pages` remain pending counts as left partial by `--pages` in the report
-lines, not as `complete`.
+packaged one, or an `--adopt` or `--abandon` that names nothing to act on, 130
+when interrupted. Its JSON line holds `command` (`check_batches`), the
+submissions `finalized`, `pending`, `failed` and `unresolved`, the summary
+batches `submitted`, the documents `complete`, the `outputs` written and the
+`usage` of the stored results per role, plus `adopted` or `abandoned` when the
+option is given. A document whose selected pages are done while pages outside
+the submitting run's `--pages` remain pending counts as left partial by
+`--pages` in the report lines, not as `complete`.
 
 With `--wait` a failure does not end the wait: the other batches are still
 collected, and a later check may still settle an unresolved submission. When the
@@ -916,8 +915,9 @@ Exactly one of the first three is required. With `--input`, each cancelled
 submission is marked cancelled, its pages return to pending and its documents
 wait for a run; a batch that has already ended is left for `batch check`. Exit
 codes: 0 when every batch was cancelled, 1 when a cancellation or a provider
-listing failed, 2 for a usage error, a missing folder or a refused database. Its
-JSON line holds `command` (`cancel_batches`), `cancelled` and `failed`.
+listing failed, 2 for a usage error, a missing folder or a refused database, 130
+when interrupted. Its JSON line holds `command` (`cancel_batches`), `cancelled`
+and `failed`.
 
 The shared backends split a submission into parts by the provider's limits:
 OpenAI 50,000 requests and 150 MB per input file, Anthropic 100,000 requests and
@@ -1021,6 +1021,8 @@ autoexcerpter/
   settings.py   typed settings: machine values and the defaults block
   run.py        core: discover, plan, run
   events.py     run events: item started, page done, waiting, warning, item finished
+  constants.py  named constants, such as the typography of the Word file
+  state.py      atomic JSON writer of the state directory
   ext.py        extension seam with pass-through defaults
   providers.py  provider names and inference from model names
   cli/          argparse from the option table, stderr reporter, --json, exit codes
@@ -1040,29 +1042,40 @@ The core imports nothing from `cli/` or `ui/`. It never prints, prompts or exits
 and reports through the run events, which the CLI writes to stderr and the UI
 shows as progress bars.
 
-`common/` holds the tool-agnostic modules that ChronoTranscriber and ChronoMiner
-vendor too: option tables and the shared option rows, the wizard framework, the
-settings loader and shared settings blocks, structured calls, retry, rate
-limiting, HTTP timeouts, page images and image presets, the model capability
-table, the provider request builders, the run store and its SQLite writer,
-attempt capture, the batch backends of OpenAI, Anthropic and Google, the poll
-loop of `batch check --wait` and the agent contract. The copies are
-byte-identical across the tools: `common/MANIFEST.json` pins each file by its
-SHA-256. Their tests in `tests/common/` are the same in every tool apart from the
-package name, pinned by a manifest of their own, and
-`tests/common/test_manifest.py` fails when a copy of either drifts. Each tool
-passes its own values to the shared presets and request options:
-AutoExcerpter's image presets are `IMAGE_PRESETS` in `spec.py`. The option rows
-every tool declares (model, images, output location, run control, batch check
-and cancel, render) come from `common/standard_options.py` with AutoExcerpter's
-defaults and help texts, and `settings.py` reads the shared settings blocks
-through `common/settings_schema.py`; `retry` and `openalex` are its own blocks.
-
 `ext.py` holds the extension hooks: extra arguments and the argv words the
 wizard appends to the commands that take them, settings blocks, wizard steps, a
 startup hook, batch consent, the key variables of a call and how it
 authenticates, client options, and an attempt context around every model and
 batch call. Its defaults pass everything through.
+
+AutoExcerpter's image presets are `IMAGE_PRESETS` in `spec.py`. The option rows
+that every tool declares come from `common/standard_options.py` with
+AutoExcerpter's defaults and help texts, and `settings.py` reads the shared
+settings blocks through `common/settings_schema.py`; `retry` and `openalex` are
+its own blocks.
+
+### Shared modules
+
+AutoExcerpter, ChronoMiner and ChronoTranscriber share the tool-agnostic modules in
+`common/`. Each tool holds its own copy, and the copies are byte-identical, so a tool
+installs without the other two. The modules cover:
+
+- options and input: option tables and the option rows every tool declares, the settings
+  loader and the shared settings blocks, the wizard, input discovery, item and page
+  selection;
+- model calls: the model capability table, image presets and page images, request
+  builders per provider, structured answers, retries, rate limits, HTTP timeouts and the
+  capture of requests and responses;
+- runs: the request slots of open items, the SQLite store, the batch backends of OpenAI,
+  Anthropic and Google with the reconciliation of unresolved submissions, interrupts, the
+  heartbeat file, exit codes and the JSON summary;
+- classification: classifier files, decision models and the store of their answers.
+
+`common/MANIFEST.json` pins each module by its SHA-256. The tests of the modules, in
+`tests/common/`, are the same in every tool apart from the package name and have a
+manifest of their own. `tests/common/test_manifest.py` fails when a file differs from its
+manifest. A change to either folder is therefore made in all three tools, together with
+the manifests.
 
 ## Development
 
@@ -1072,18 +1085,11 @@ uv run pytest                      # hermetic suite
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy autoexcerpter tests    # strict
-markdownlint-cli2 README.md
+markdownlint-cli2 README.md tests/README.md
 ```
 
-The suite removes provider keys from the environment, points the home folder at
-a temporary directory, blocks non-loopback connections and fails any test that
-writes outside its temporary directory. Model calls go to a scripted fake chat
-model behind the real client, batch calls to a scripted fake batch service behind
-the real SDK clients. Golden files hold the help texts, a recorded wizard
-session, the outputs per provider and response format, and DOCX, Markdown and
-SQLite read-backs. After an intended change, rewrite them with
-`AE_UPDATE_GOLDEN=1` (PowerShell: `$env:AE_UPDATE_GOLDEN = "1"`) and review the
-diff.
+[tests/README.md](tests/README.md) describes the test suite, its isolation from
+the machine and how to rewrite the golden files after an intended change.
 
 ## Troubleshooting
 
