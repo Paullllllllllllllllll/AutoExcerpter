@@ -1325,12 +1325,14 @@ class _ItemRun:
         """
         planned = self.planned
         store = await self.stores.get(planned.output_dir)
-        doc_id = await store.ensure_document(
-            planned.name,
-            input_path=planned.item.path,
-            kind=document_kind(planned.item.kind),
+        doc_id, lease = await asyncio.gather(
+            store.ensure_document(
+                planned.name,
+                input_path=planned.item.path,
+                kind=document_kind(planned.item.kind),
+            ),
+            store.acquire(planned.name),
         )
-        lease = await store.acquire(doc_id)
         if lease is None:
             state = None
             with contextlib.suppress(StoreError, sqlite3.Error):
@@ -1607,6 +1609,8 @@ def _schema_change(
         return None
     job = run_plan.job
     units = unit_states(store.units(doc_id))
+    if not units:
+        return None
     recorded = read(store.path, lambda c: unit_schemas(c, [doc_id])).get(doc_id, {})
     request = ResumeRequest(
         summarize=job.summarize,

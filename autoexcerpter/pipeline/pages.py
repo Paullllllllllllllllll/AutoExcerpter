@@ -18,11 +18,13 @@ import concurrent.futures
 import contextvars
 import functools
 import logging
+import threading
 from collections.abc import Awaitable, Callable
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from autoexcerpter.common.capture import error_type_of
 from autoexcerpter.common.images import PagePayload
+from autoexcerpter.common.render_workers import MAX_WORKERS
 from autoexcerpter.common.retry import RunStopped, StopSignal
 from autoexcerpter.common.store import LeaseLostError
 from autoexcerpter.constants import is_blank_transcription
@@ -39,6 +41,15 @@ from autoexcerpter.pipeline.units import DocumentHandle, UnitCall, unit_call
 from autoexcerpter.rendering.page_tags import printed_page_numbers
 
 logger = logging.getLogger(__name__)
+
+RENDER_LIMIT: Final = MAX_WORKERS
+"""The most page images built at once, over all open items.
+
+A decoded scan takes tens of megabytes, and the helper processes of
+:mod:`~autoexcerpter.common.render_workers` take no more pages at a time.
+"""
+
+_RENDER_SLOTS = threading.BoundedSemaphore(RENDER_LIMIT)
 
 
 class PageSource(Protocol):
@@ -65,6 +76,11 @@ class Summarizer(Protocol):
         self, transcription: str, page_num: int
     ) -> dict[str, Any]:
         """Summarize one page; a failure returns a placeholder with ``error``."""
+
+
+def _build_payload(source: PageSource, index: int) -> PagePayload:
+    with _RENDER_SLOTS:
+        return source.build_payload(index)
 
 
 def warn_on_page_number_mismatch(
@@ -467,7 +483,7 @@ class PageRunner:
         """Build the page payload in the executor."""
         loop = asyncio.get_running_loop()
         context = contextvars.copy_context()
-        call = functools.partial(context.run, source.build_payload, index)
+        call = functools.partial(context.run, _build_payload, source, index)
         return await loop.run_in_executor(self.executor, call)
 
     async def _transcribe(
@@ -506,6 +522,7 @@ def _status(transcription_result: dict[str, Any]) -> str:
 
 
 __all__ = [
+    "RENDER_LIMIT",
     "PageRunner",
     "PageSource",
     "Summarizer",

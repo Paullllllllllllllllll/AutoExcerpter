@@ -109,8 +109,8 @@ class CallEnv:
     """What the model calls of one run share.
 
     *limiters* holds one rate limiter per provider, *usage* the token totals
-    per role, and *events* receives the retry waits. *prepared* holds callers
-    built ahead of the items, one per role (see :meth:`prepare`); *callers*
+    per role, and *events* receives the retry waits. *prepared* holds the
+    caller of each role, which the items share with its connections; *callers*
     every caller built, which :meth:`aclose` closes at the end of the run.
     *stop* is the run's stop signal: once a call stops the run, no call of
     any caller sends another request.
@@ -138,7 +138,7 @@ class CallEnv:
         )
 
     def prepare(self, role: str, phase: PhaseModel) -> None:
-        """Build the caller of *role* now; :meth:`caller` hands it out once.
+        """Build the caller of *role* now, ahead of the items.
 
         Raises what :class:`ModelCaller` raises, for example ``OSError`` when
         the key variable is unset.
@@ -146,11 +146,11 @@ class CallEnv:
         self.prepared[role] = self._build(role, phase)
 
     def caller(self, role: str, phase: PhaseModel) -> ModelCaller:
-        """Return the prepared caller of *role* for *phase*, else a new one."""
-        prepared = self.prepared.pop(role, None)
-        if prepared is not None and prepared.phase == phase:
-            return prepared
-        return self._build(role, phase)
+        """Return the caller of *role*, built anew only for another *phase*."""
+        prepared = self.prepared.get(role)
+        if prepared is None or prepared.phase != phase:
+            self.prepare(role, phase)
+        return self.prepared[role]
 
     def _build(self, role: str, phase: PhaseModel) -> ModelCaller:
         caller = ModelCaller(role, phase, self)
@@ -167,7 +167,7 @@ class CallEnv:
 
 
 class ModelCaller:
-    """Send the requests of one role (transcription or summary) of one item.
+    """Send the requests of one role (transcription or summary) of a run.
 
     The chat model is built once, here, through an attempt that is not
     entered; an attempt whose identity names another key variable gets a

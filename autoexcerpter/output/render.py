@@ -90,9 +90,9 @@ SUMMARY_FORMATS: Final = (SUMMARY_MD, SUMMARY_DOCX)
 
 _COUNT = "SELECT count(*) FROM units WHERE doc_id = ? AND status != 'pending'"
 _SUMMARIES = (
-    "SELECT count(*) FROM units AS u JOIN summaries AS s "
+    "SELECT 1 FROM units AS u JOIN summaries AS s "
     "ON s.doc_id = u.doc_id AND s.idx = u.idx "
-    "WHERE u.doc_id = ? AND u.kind = ? AND u.status != 'pending'"
+    "WHERE u.doc_id = ? AND u.kind = ? AND u.status != 'pending' LIMIT 1"
 )
 _STALE = (
     "INSERT INTO outputs (doc_id, path, format, sha256, rendered_at, run_id, stale) "
@@ -224,22 +224,24 @@ def item_targets(paths: ItemPaths, formats: Sequence[str]) -> list[RenderTarget]
     ]
 
 
-def _count(store: Store, sql: str, *params: Any) -> int:
+def rendered_units(store: Store, doc_id: int) -> int:
+    """Return the number of a document's units that a rendering shows."""
+
     def query(connection: sqlite3.Connection) -> int:
-        (count,) = connection.execute(sql, params).fetchone()
+        (count,) = connection.execute(_COUNT, (doc_id,)).fetchone()
         return int(count)
 
     return read(store.path, query)
 
 
-def rendered_units(store: Store, doc_id: int) -> int:
-    """Return the number of a document's units that a rendering shows."""
-    return _count(store, _COUNT, doc_id)
+def _summarized(connection: sqlite3.Connection, doc_id: int) -> bool:
+    row = connection.execute(_SUMMARIES, (doc_id, KIND_SUMMARY)).fetchone()
+    return row is not None
 
 
 def has_summaries(store: Store, doc_id: int) -> bool:
     """Return whether a document has a stored page summary to render."""
-    return _count(store, _SUMMARIES, doc_id, KIND_SUMMARY) > 0
+    return read(store.path, lambda connection: _summarized(connection, doc_id))
 
 
 async def render_item(
@@ -263,16 +265,14 @@ async def render_item(
         LeaseLostError: The lease on the document was lost.
         sqlite3.Error: The store could not be read or written.
     """
-    chosen = [
-        name
-        for name in formats
-        if name not in SUMMARY_FORMATS or has_summaries(store, lease.doc_id)
-    ]
     rendered: list[RenderTarget] = []
     failed: list[tuple[Path, str, Exception]] = []
 
     def render_each(connection: sqlite3.Connection) -> None:
-        for target in item_targets(paths, chosen):
+        shown = _summarized(connection, lease.doc_id)
+        for target in item_targets(paths, formats):
+            if target.format in SUMMARY_FORMATS and not shown:
+                continue
             try:
                 content = target.renderer(connection, lease.doc_id)
             except sqlite3.Error:

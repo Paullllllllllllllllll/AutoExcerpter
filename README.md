@@ -1,4 +1,4 @@
-# AutoExcerpter v1.19.0
+# AutoExcerpter v1.19.1
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -680,7 +680,7 @@ hash and the image settings its pages were produced with; one transcription unit
 and one summary unit per page with status, content, model, provider, token usage
 and error; every provider attempt with the response body as received over HTTP;
 the page summaries, the consolidated citations, and the rendered files with their
-hashes. Each unit commits in its own short transaction as its page finishes, so
+hashes. Each unit is committed as its page finishes, so
 an interrupted run loses at most the pages in flight. A run leases each document
 it works on, so two runs on one folder never write the same document; a lease
 that is not renewed expires after 10 minutes, and a write that starts after the
@@ -1065,8 +1065,9 @@ installs without the other two. The modules cover:
 - options and input: option tables and the option rows every tool declares, the settings
   loader and the shared settings blocks, the wizard, input discovery, item and page
   selection;
-- model calls: the model capability table, image presets and page images, request
-  builders per provider, structured answers, retries, rate limits, HTTP timeouts and the
+- model calls: the model capability table, image presets, page images and the helper
+  processes that render them while rendering is the bottleneck, request builders per
+  provider, structured answers, retries, rate limits, HTTP timeouts and the
   capture of requests and responses;
 - runs: the request slots of open items, the SQLite store, the batch backends of OpenAI,
   Anthropic and Google with the reconciliation of unresolved submissions, interrupts, the

@@ -24,7 +24,7 @@ input and result files once the caller has advanced the documents.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,6 +53,7 @@ from autoexcerpter.common.store import (
     UnitKey,
     UnitResult,
     UnitRow,
+    write_together,
 )
 from autoexcerpter.common.structured import validate_json
 from autoexcerpter.common.usage import Usage
@@ -221,12 +222,15 @@ async def _append_records(
     A record without a custom id (a malformed result line) is stored with
     neither a custom id nor a unit and is never attributed to a unit. A
     record's request is the body kept for its custom id at submission.
+    A record an interrupted check stored already is not stored again.
     Returns the first result of each requested custom id and the response
     id of each stored record.
     """
     results: dict[str, BatchResultItem] = {}
-    response_ids: dict[str, int] = {}
+    rows: list[ResponseRow] = []
     bodies = store.submission_bodies(submission.submission_id)
+    response_ids = store.submission_responses(submission.submission_id)
+    known = frozenset(response_ids)
     for item in items:
         if not item.custom_id:
             if item.raw is not None:
@@ -237,7 +241,7 @@ async def _append_records(
                     submission.submission_id,
                     item.error or "no custom id",
                 )
-                await store.append_response(
+                rows.append(
                     ResponseRow(
                         provider=submission.provider,
                         model=submission.model,
@@ -259,30 +263,31 @@ async def _append_records(
                 item.custom_id,
                 submission.submission_id,
             )
-        if item.raw is not None:
-            response_ids.setdefault(
-                item.custom_id,
-                await store.append_response(
-                    ResponseRow(
-                        provider=submission.provider,
-                        model=submission.model,
-                        unit=unit,
-                        role=_role(unit, role),
-                        attempt=1,
-                        submission_id=submission.submission_id,
-                        custom_id=item.custom_id,
-                        request=bodies.get(item.custom_id),
-                        raw=item.raw,
-                        raw_kind=item.raw_kind,
-                        usage=_usage_record(item.usage),
-                        error=item.error,
-                        error_type=item.error_code,
-                        http_status=_http_status(item),
-                    )
-                ),
+        if item.raw is not None and item.custom_id not in known:
+            rows.append(
+                ResponseRow(
+                    provider=submission.provider,
+                    model=submission.model,
+                    unit=unit,
+                    role=_role(unit, role),
+                    attempt=1,
+                    submission_id=submission.submission_id,
+                    custom_id=item.custom_id,
+                    request=bodies.get(item.custom_id),
+                    raw=item.raw,
+                    raw_kind=item.raw_kind,
+                    usage=_usage_record(item.usage),
+                    error=item.error,
+                    error_type=item.error_code,
+                    http_status=_http_status(item),
+                )
             )
         if unit is not None:
             results.setdefault(item.custom_id, item)
+    stored = await write_together(store.append_response(row) for row in rows)
+    for row, response_id in zip(rows, stored, strict=True):
+        if row.custom_id:
+            response_ids.setdefault(row.custom_id, response_id)
     return results, response_ids
 
 
@@ -449,17 +454,16 @@ async def _write_units(
         row.key: row for doc_id in doc_ids for row in store.units(doc_id)
     }
     writer = _Writer(store, submission, jobs, rows)
-    errors = 0
     usage: dict[str, Usage] = {}
-    for custom_id, key in requests.items():
+
+    def write(custom_id: str, key: UnitKey) -> Awaitable[bool]:
         item = results.get(custom_id) or _missing(custom_id)
         usage[key.kind] = usage.get(key.kind, Usage()) + item.usage
-        response_id = response_ids.get(custom_id)
-        if key.kind == KIND_SUMMARY:
-            errors += await writer.summary(key, item, response_id)
-        else:
-            errors += await writer.transcription(key, item, response_id)
-    return errors, usage
+        unit = writer.summary if key.kind == KIND_SUMMARY else writer.transcription
+        return unit(key, item, response_ids.get(custom_id))
+
+    failed = await write_together(write(*request) for request in requests.items())
+    return sum(failed), usage
 
 
 def _submission_failure(

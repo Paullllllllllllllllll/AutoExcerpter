@@ -167,7 +167,9 @@ def test_stored_pages_are_summarized_within_the_pool_bound(tmp_path: Path) -> No
             )
             processor.page_count = 6
             stored = document.units(KIND_TRANSCRIPTION)
-            await processor._summarize_stored({u.idx: u for u in stored}, [])
+            await processor._summarize_stored(
+                {u.idx: u for u in stored}, list(range(6))
+            )
 
     asyncio.run(main())
 
@@ -301,7 +303,9 @@ def test_a_stop_ends_the_summaries_of_stored_pages(tmp_path: Path) -> None:
             processor.page_count = 4
             stored = document.units(KIND_TRANSCRIPTION)
             with pytest.raises(RunStopped):
-                await processor._summarize_stored({u.idx: u for u in stored}, [])
+                await processor._summarize_stored(
+                    {u.idx: u for u in stored}, list(range(4))
+                )
             return processor
 
     processor = asyncio.run(main())

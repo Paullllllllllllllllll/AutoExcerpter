@@ -55,6 +55,7 @@ from autoexcerpter.output.store import (
     KIND_TRANSCRIPTION,
     image_settings_record,
     read_pages,
+    store_artifacts,
 )
 from autoexcerpter.pipeline.job import ItemJob
 from autoexcerpter.pipeline.managers import ItemManagers, build_managers
@@ -64,7 +65,7 @@ from autoexcerpter.pipeline.outputs import (
     log_item_summary,
     render_formats,
 )
-from autoexcerpter.pipeline.pages import PageRunner
+from autoexcerpter.pipeline.pages import RENDER_LIMIT, PageRunner
 from autoexcerpter.pipeline.progress import PageProgress
 from autoexcerpter.pipeline.types import ItemSpec
 from autoexcerpter.pipeline.units import DocumentHandle
@@ -89,8 +90,8 @@ async def _wait_out(worker: asyncio.Future[Any]) -> None:
         worker.exception()
 
 
-def _by_index(units: Sequence[UnitRow]) -> dict[int, UnitRow]:
-    return {unit.idx: unit for unit in units}
+def _by_index(units: Sequence[UnitRow], kind: str) -> dict[int, UnitRow]:
+    return {unit.idx: unit for unit in units if unit.kind == kind}
 
 
 class _StartGate:
@@ -127,12 +128,12 @@ def open_source(item: ItemSpec, job: ItemJob) -> PayloadSource:
 
 async def plan_document(
     document: DocumentHandle, source: PayloadSource, *, pdf: bool
-) -> int:
+) -> list[UnitRow]:
     """Plan every page's units; drop the units of pages the input lost.
 
     The batch requests of those pages go with them unless their submission
     still blocks its units; such a request keeps its unit and the drop fails.
-    Returns the page count.
+    Returns the document's units.
     """
     count = len(source)
     pages = []
@@ -140,7 +141,8 @@ async def plan_document(
         label = source.image_name(idx)
         pages.append(PlannedUnit(idx, label=label, source_index=idx if pdf else label))
     await document.plan(pages)
-    if any(unit.idx >= count for unit in document.units()):
+    units = document.units()
+    if any(unit.idx >= count for unit in units):
         doc_id = document.doc_id
         blocking = ", ".join("?" for _ in BLOCKING_SUBMISSIONS)
 
@@ -161,7 +163,8 @@ async def plan_document(
 
         logger.info(f"{document.name}: dropping the stored pages from {count + 1} on")
         await document.store.write(document.lease, drop)
-    return count
+        units = [unit for unit in units if unit.idx < count]
+    return units
 
 
 def input_sha256(item: ItemSpec) -> str | None:
@@ -440,20 +443,24 @@ class ItemProcessor:
         Every page is planned, but only the pages ``--pages`` selects are
         worked; the others stay pending and the document partial. A stopped
         run starts no further unit; the item is then finished from what the
-        store holds and the stop re-raised. The ticket learns the item's
-        units before the first of them is sent: one per stored page whose
-        summary needs work and one per pending page.
+        store holds and the stop re-raised. The ticket first takes every
+        selected page, so that the next item of a short one opens during the
+        planning, then the item's units before the first of them is sent: one
+        per stored page whose summary needs work and one per pending page.
         """
         self.page_count = len(source)
+        self.ticket.expect(len(self.selected))
         suffix = " and summarization" if self.job.summarize else ""
         logger.info(f"Prepared {self.page_count} images for transcription{suffix}.")
-        await self._store_artifacts()
-        await self._plan(source)
-        transcriptions = _by_index(self.document.units(KIND_TRANSCRIPTION))
+        pdf = self.item.kind == "pdf"
+        units, _ = await asyncio.gather(
+            plan_document(self.document, source, pdf=pdf), self._store_artifacts()
+        )
+        transcriptions = _by_index(units, KIND_TRANSCRIPTION)
         pending = [idx for idx in self.selected if transcriptions[idx].status != "done"]
         redo: list[int] = []
         if self.runner.summary_manager is not None:
-            redo = self._summaries_to_redo(transcriptions, pending)
+            redo = self._summaries_to_redo(units, pending)
         self.ticket.expect(len(redo) + len(pending))
         if pending:
             await self.document.set_image_settings(
@@ -461,7 +468,7 @@ class ItemProcessor:
             )
         stopped: RunStopped | None = None
         try:
-            await self._summarize_stored(transcriptions, pending, redo)
+            await self._summarize_stored(transcriptions, redo)
             await self._transcribe_pending(source, pending)
         except RunStopped as exc:
             stopped = exc
@@ -469,13 +476,11 @@ class ItemProcessor:
             raise self.runner.lost
         success = await self._finish(withhold=stopped is not None)
         if stopped is not None:
-            self.units_left = self._units_left(transcriptions, pending)
+            self.units_left = self._units_left(pending)
             raise stopped
         return success
 
-    def _units_left(
-        self, transcriptions: dict[int, UnitRow], pending: Sequence[int]
-    ) -> int:
+    def _units_left(self, pending: Sequence[int]) -> int:
         """Count the units this run was to work and did not store.
 
         A summary stored by this run is no longer redone, and one not stored
@@ -483,7 +488,7 @@ class ItemProcessor:
         """
         work = {(KIND_TRANSCRIPTION, idx) for idx in pending}
         if self.runner.summary_manager is not None:
-            redo = self._summaries_to_redo(transcriptions, pending)
+            redo = self._summaries_to_redo(self.document.units(KIND_SUMMARY), pending)
             work |= {(KIND_SUMMARY, idx) for idx in (*pending, *redo)}
         return len(work - self.runner.stored)
 
@@ -502,26 +507,22 @@ class ItemProcessor:
             summary = self.runner.summary_manager
             texts["summary_prompt"] = getattr(summary, "system_prompt", None)
             texts["summary_schema"] = getattr(summary, "schema", None)
-        store = self.document.store
         for kind, value in texts.items():
             if isinstance(value, dict):
-                value = json.dumps(value, ensure_ascii=False, indent=2)
-            if isinstance(value, str) and value:
-                await store.store_artifact(kind, value)
-
-    async def _plan(self, source: PayloadSource) -> None:
-        """Plan every page's units; drop the units of pages the input lost."""
-        await plan_document(self.document, source, pdf=self.item.kind == "pdf")
+                texts[kind] = json.dumps(value, ensure_ascii=False, indent=2)
+            elif not isinstance(value, str):
+                texts[kind] = None
+        await store_artifacts(self.document.store, texts)
 
     def _summaries_to_redo(
-        self, transcriptions: dict[int, UnitRow], pending: Sequence[int]
+        self, units: Sequence[UnitRow], pending: Sequence[int]
     ) -> list[int]:
-        """Return the selected stored pages whose summary needs work.
+        """Return the selected stored pages of *units* whose summary needs work.
 
         A summary needs work when it is missing, failed or stale; pages
         *pending* transcription are summarized after it instead.
         """
-        summaries = _by_index(self.document.units(KIND_SUMMARY))
+        summaries = _by_index(units, KIND_SUMMARY)
         transcribing = set(pending)
         return [
             idx
@@ -531,25 +532,17 @@ class ItemProcessor:
         ]
 
     async def _summarize_stored(
-        self,
-        transcriptions: dict[int, UnitRow],
-        pending: Sequence[int],
-        redo: Sequence[int] | None = None,
+        self, transcriptions: dict[int, UnitRow], redo: Sequence[int]
     ) -> None:
-        """Summarize the selected stored pages whose summary needs work.
+        """Summarize the stored pages *redo*, whose summary needs work.
 
-        The pages, *redo* or else :meth:`_summaries_to_redo`, run like the
-        page pool's: each holds one of the scheduler's slots, starts are
-        spaced by the job's ``start_delay``, and on Anthropic the first page
-        runs alone. An error that escapes the page runner propagates after
-        the other pages are cancelled. Once the run stops, no further page
-        starts, the pages in flight end, and
+        They run like the page pool's: each holds one of the scheduler's
+        slots, starts are spaced by the job's ``start_delay``, and on
+        Anthropic the first page runs alone. An error that escapes the page
+        runner propagates after the other pages are cancelled. Once the run
+        stops, no further page starts, the pages in flight end, and
         :class:`~autoexcerpter.common.retry.RunStopped` is raised.
         """
-        if self.runner.summary_manager is None:
-            return
-        if redo is None:
-            redo = self._summaries_to_redo(transcriptions, pending)
         if not redo:
             return
         logger.info(f"Summarizing {len(redo)} page(s) transcribed by an earlier run")
@@ -613,7 +606,8 @@ class ItemProcessor:
         )
         logger.info(f"Using {workers} concurrent workers for transcription")
         pool = concurrent.futures.ThreadPoolExecutor(
-            max_workers=workers, thread_name_prefix="autoexcerpter-render"
+            max_workers=min(workers, RENDER_LIMIT),
+            thread_name_prefix="autoexcerpter-render",
         )
         self.runner.executor = pool
         try:

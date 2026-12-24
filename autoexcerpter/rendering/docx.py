@@ -23,11 +23,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from docx import Document
-from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
+from docx.text.paragraph import Paragraph
 
 from autoexcerpter.constants import (
     BODY_FONT_NAME,
@@ -399,10 +399,10 @@ def docx_summary(
 class _StyleIds:
     """Resolved ids of the paragraph styles the summary uses."""
 
-    title: str | None
-    heading1: str | None
-    heading2: str | None
-    bullet: str | None
+    title: str
+    heading1: str
+    heading2: str
+    bullet: str
 
 
 def _resolve_style_ids(document: Any) -> _StyleIds:
@@ -415,10 +415,10 @@ def _resolve_style_ids(document: Any) -> _StyleIds:
     """
     styles = document.styles
     return _StyleIds(
-        title=styles.get_style_id("Title", WD_STYLE_TYPE.PARAGRAPH),
-        heading1=styles.get_style_id("Heading 1", WD_STYLE_TYPE.PARAGRAPH),
-        heading2=styles.get_style_id("Heading 2", WD_STYLE_TYPE.PARAGRAPH),
-        bullet=styles.get_style_id("List Bullet", WD_STYLE_TYPE.PARAGRAPH),
+        title=styles["Title"].style_id,
+        heading1=styles["Heading 1"].style_id,
+        heading2=styles["Heading 2"].style_id,
+        bullet=styles["List Bullet"].style_id,
     )
 
 
@@ -470,19 +470,31 @@ def _write_structure(
             struct_para.add_run(page_range)
 
 
+def _add_paragraph(document: Any) -> Any:
+    """Add an empty paragraph before the body's closing section properties.
+
+    ``document.add_paragraph`` searches the whole body for them each time.
+    """
+    element = OxmlElement("w:p")
+    body = document.element.body
+    body[-1].addprevious(element)
+    return Paragraph(element, document._body)
+
+
 def _write_page_summaries(
     document: Any, page_render_items: list[PageRenderData], style_ids: _StyleIds
 ) -> None:
     """Write one heading and its bullet points per summarized page."""
     for page_item in page_render_items:
-        # The heading is the one string reaching add_paragraph unsanitized: a
+        # The heading is the one string not sanitized before it gets here: a
         # lenient endpoint can return a page_number carrying an XML-illegal
         # control character, which would fail the entire save.
-        page_heading = document.add_paragraph(sanitize_for_xml(page_item.heading_text))
+        page_heading = _add_paragraph(document)
+        page_heading.add_run(sanitize_for_xml(page_item.heading_text))
         page_heading._p.style = style_ids.heading2
 
         for point in page_item.bullet_points:
-            paragraph = document.add_paragraph()
+            paragraph = _add_paragraph(document)
             paragraph._p.style = style_ids.bullet
             add_formatted_text_to_paragraph(
                 paragraph, collapse_internal_newlines(point)
@@ -532,7 +544,7 @@ def _reference_paragraph(document: Any, formats: _Formats) -> Any:
     The first one sets its properties through python-docx; later ones get a
     copy of the resulting ``w:pPr``, the same XML at a fraction of the cost.
     """
-    paragraph = document.add_paragraph()
+    paragraph = _add_paragraph(document)
     ppr = formats.get(("paragraph",))
     if ppr is not None:
         paragraph._p.insert(0, copy.deepcopy(ppr))

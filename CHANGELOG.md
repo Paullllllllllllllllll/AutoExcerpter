@@ -1,5 +1,13 @@
 # Changelog
 
+- **v1.19.1** (24 December 2026) -- Runs spend less time on their own work, most of all
+  runs over many short documents and over scans. Writes that wait together share one
+  commit, and page images that are wanted faster than one process renders them are built
+  in up to four helper processes. MuPDF's cache of decoded scans is emptied regularly,
+  which lowers the memory of long runs. All documents of a run share one client per
+  phase, at most four pages are rendered at once, batch submissions render four pages
+  ahead, and batch results are stored in blocks. Requests, page images and stored
+  results are unchanged.
 - **v1.19.0** (24 December 2026) -- A run whose transcription model is known not to
   accept images, such as `o3-mini`, or whose custom endpoint sets
   `supports_vision: false`, now stops at planning with exit code 2 instead of failing

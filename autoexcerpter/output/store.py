@@ -93,6 +93,7 @@ item never waits on the reader::
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import dataclasses
 import hashlib
@@ -514,11 +515,11 @@ async def store_artifacts(
     Empty and missing texts are skipped. Returns the SHA-256 of each stored
     text by kind.
     """
-    return {
-        kind: await store.store_artifact(kind, text)
-        for kind, text in texts.items()
-        if text
-    }
+    stored = {kind: text for kind, text in texts.items() if text}
+    digests = await asyncio.gather(
+        *(store.store_artifact(kind, text) for kind, text in stored.items())
+    )
+    return dict(zip(stored, digests, strict=True))
 
 
 # =============================================================================
@@ -540,16 +541,16 @@ async def plan_pages(
     *summary* None plans no summary units. Existing units are kept. Returns
     the number of units created.
     """
-    model, provider = transcription
-    created = await store.plan_units(
-        lease, KIND_TRANSCRIPTION, pages, model=model, provider=provider
-    )
+    roles = [(KIND_TRANSCRIPTION, transcription)]
     if summary is not None:
-        model, provider = summary
-        created += await store.plan_units(
-            lease, KIND_SUMMARY, pages, model=model, provider=provider
+        roles.append((KIND_SUMMARY, summary))
+    created = await asyncio.gather(
+        *(
+            store.plan_units(lease, kind, pages, model=model, provider=provider)
+            for kind, (model, provider) in roles
         )
-    return created
+    )
+    return sum(created)
 
 
 def transcription_outcome(text: str | None, error: str | None) -> str:

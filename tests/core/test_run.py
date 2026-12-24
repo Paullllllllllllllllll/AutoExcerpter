@@ -821,7 +821,7 @@ def test_a_missing_key_stops_the_run_before_any_work(
     assert events.kinds == []
 
 
-def test_the_checked_callers_serve_the_first_item(
+def test_the_checked_callers_serve_every_item(
     tmp_path: Path, make_pdf: MakePdf, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     built: list[str] = []
@@ -847,8 +847,7 @@ def test_the_checked_callers_serve_the_first_item(
 
     asyncio.run(core.run(run_plan))
 
-    # Built once before the item; the first caller is the prepared one.
-    assert builds_seen == [1, 1, 2]
+    assert builds_seen == [1, 1, 1]
 
 
 def test_the_run_closes_its_callers_when_it_ends(

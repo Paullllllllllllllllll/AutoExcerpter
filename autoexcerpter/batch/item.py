@@ -19,7 +19,9 @@ are stored and the files rendered, as at the end of a synchronous item.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,7 +42,7 @@ from autoexcerpter.batch.submit import (
 )
 from autoexcerpter.batch.work import needs_summary, summary_work, write_placeholders
 from autoexcerpter.common.batch import BatchRequest
-from autoexcerpter.common.images import PagePayload
+from autoexcerpter.common.images import PageError, PagePayload, stream_payloads
 from autoexcerpter.common.provider_requests import RequestTooLargeError
 from autoexcerpter.common.store import UnitResult, UnitRow
 from autoexcerpter.events import NullEvents, RunEvents
@@ -208,13 +210,17 @@ class BatchItem:
         plans = [self._plan(ROLE_TRANSCRIPTION)]
         if self.job.summarize:
             plans.append(self._plan(ROLE_SUMMARY))
-        await self._store_artifacts(plans)
-        await plan_document(document, source, pdf=self.item.kind == "pdf")
+        units, _ = await asyncio.gather(
+            plan_document(document, source, pdf=self.item.kind == "pdf"),
+            self._store_artifacts(plans),
+        )
         self.selected = set(self.job.selected_pages(len(source)))
         pending = [
             unit.idx
-            for unit in document.units(KIND_TRANSCRIPTION)
-            if unit.status != "done" and unit.idx in self.selected
+            for unit in units
+            if unit.kind == KIND_TRANSCRIPTION
+            and unit.status != "done"
+            and unit.idx in self.selected
         ]
         if pending:
             await document.set_image_settings(image_settings_record(source.img_cfg))
@@ -284,57 +290,59 @@ class BatchItem:
     ) -> set[int]:
         """Render and submit the pages to transcribe; return the pages requested.
 
-        The rendered requests are submitted in slices of at most
-        :data:`SLICE_BYTES` of page images, so a long document is never held
-        whole. A slice that is refused or unresolved ends the rendering; the
-        pages not yet submitted stay pending.
+        Pages render ahead (:func:`~autoexcerpter.common.images.stream_payloads`)
+        and are stored in order. The rendered requests are submitted in slices
+        of at most :data:`SLICE_BYTES` of page images, so a long document is
+        never held whole. A slice that is refused or unresolved ends the
+        rendering; the pages not yet submitted stay as they are.
         """
         requested: set[int] = set()
         held: list[UnitRequest] = []
         held_bytes = 0
-        for idx in pending:
-            request = await self._render(source, idx, plan)
-            if request is None:
-                continue
-            size = len(request.request.image_base64 or "")
-            if held and held_bytes + size > SLICE_BYTES:
-                await self._submit(held, plan, outcome)
-                held, held_bytes = [], 0
-                if outcome.status == "failed":
-                    return requested
-            held.append(request)
-            held_bytes += size
-            requested.add(idx)
+        # A page that fails to render fails alone, however many do.
+        stream = stream_payloads(source, pending, threshold=math.inf)
+        async with contextlib.aclosing(stream) as pages:
+            async for page in pages:
+                request = await self._prepare(source, page, plan)
+                if request is None:
+                    continue
+                size = len(request.request.image_base64 or "")
+                if held and held_bytes + size > SLICE_BYTES:
+                    await self._submit(held, plan, outcome)
+                    held, held_bytes = [], 0
+                    if outcome.status == "failed":
+                        return requested
+                held.append(request)
+                held_bytes += size
+                requested.add(page.index)
         if held:
             await self._submit(held, plan, outcome)
         return requested
 
-    async def _render(
-        self, source: PayloadSource, idx: int, plan: BodyPlan
+    async def _prepare(
+        self, source: PayloadSource, page: PagePayload | PageError, plan: BodyPlan
     ) -> UnitRequest | None:
-        """Render page *idx* to its request; store it failed when that fails.
+        """Return the request of the rendered *page*; store a failed one as failed.
 
         A page whose request exceeds a size limit of the provider fails as
         its synchronous request does.
         """
         document = self.document
         stamp = document.transcription
+        idx = page.index
         label = source.image_name(idx)
         source_index: int | str = idx if self.item.kind == "pdf" else label
-        try:
-            payload = await asyncio.to_thread(source.build_payload, idx)
-        except Exception as exc:  # noqa: BLE001 - a render failure fails one page
-            logger.error("Error preparing page %s: %s", label, exc)
+        if isinstance(page, PageError):
             await self._fail(
                 idx,
                 label,
                 source_index,
-                f"[preprocessing error: {exc}]",
-                error=str(exc),
+                f"[preprocessing error: {page.error}]",
+                error=page.error,
                 error_type="preprocessing_failure",
             )
             return None
-        request = _request(payload)
+        request = _request(page)
         try:
             plan.body(request)
         except RequestTooLargeError as exc:
@@ -357,7 +365,7 @@ class BatchItem:
                 provider=stamp.provider,
                 label=label,
                 source_index=source_index,
-                provenance=_provenance(payload),
+                provenance=_provenance(page),
                 attempts=0,
             )
         )
