@@ -1,5 +1,8 @@
 # Changelog
 
+- **v1.18.2** (24 December 2026) -- `autoexcerpter --help` and the help of every command
+  start in about half the time, since the run command and the libraries behind it now
+  load only when a run starts. Runs behave as before.
 - **v1.18.1** (24 December 2026) -- The shared modules lose code no tool called, above
   all the one-step batch submission that the separate upload and create steps had
   replaced, and the four image preset functions become one table. The tests of the

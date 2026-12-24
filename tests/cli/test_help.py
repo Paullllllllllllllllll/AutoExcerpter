@@ -119,14 +119,14 @@ with contextlib.redirect_stdout(io.StringIO()):
         pass
 loaded = sorted(
     name for name in sys.modules
-    if name.split(".")[0] in {"rich", "questionary"}
-    or name.startswith("autoexcerpter.ui")
+    if name.split(".")[0] in {"rich", "questionary", "docx", "pymupdf"}
+    or name.startswith(("autoexcerpter.ui", "autoexcerpter.run"))
 )
 print(json.dumps(loaded))
 """
 
 
-def test_run_imports_neither_the_ui_nor_its_libraries() -> None:
+def test_help_imports_neither_the_ui_nor_the_core() -> None:
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run(
         [sys.executable, "-c", _PROBE],

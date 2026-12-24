@@ -10,7 +10,6 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from autoexcerpter.cli import command
 from autoexcerpter.cli.parser import UsageError, build_parser
 from autoexcerpter.common.interrupt import install_break_handler
 
@@ -34,8 +33,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             from autoexcerpter.cli import batch
 
             return batch.report_usage_error(error, args)
+        from autoexcerpter.cli import command
+
         return command.report_usage_error(error, args)
     if namespace.command == "run":
+        from autoexcerpter.cli import command
+
         return command.execute(namespace)
     if namespace.command == "batch":
         from autoexcerpter.cli import batch
