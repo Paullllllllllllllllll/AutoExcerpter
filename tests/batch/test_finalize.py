@@ -35,7 +35,7 @@ def test_a_filtered_answer_stops_the_page(reason: str) -> None:
             ResponseOutcome("truncated", "stop_reason=max_tokens"),
             _Answer(
                 None,
-                "Response truncated at the output-token limit: stop_reason=max_tokens",
+                "Response truncated at a token limit: stop_reason=max_tokens",
                 "truncated",
             ),
         ),

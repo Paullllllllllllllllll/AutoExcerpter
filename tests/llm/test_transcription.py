@@ -360,8 +360,7 @@ def _truncated(text: str) -> AIMessage:
 
 
 TRUNCATED = (
-    "Response truncated at the output-token limit: "
-    "incomplete_details.reason=max_output_tokens"
+    "Response truncated at a token limit: incomplete_details.reason=max_output_tokens"
 )
 
 

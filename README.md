@@ -1,4 +1,4 @@
-# AutoExcerpter v1.20.0
+# AutoExcerpter v1.20.1
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -506,20 +506,22 @@ a model does not document becomes the next level it does, or its highest, with o
 warning per run: `none` and `minimal` become `low` on gpt-6-astra, gpt-6.1-sol,
 gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra, `max` becomes `xhigh` on gpt-5.5, the pro
 models take `medium` to `xhigh`, and Gemini `minimal` becomes `low` on Gemini 3.1 Pro
-and 3.7/3.8 Flash. `xhigh` and `max` reach Gemini Helium, Neon and Hydrogen as `xhigh`,
-other Gemini models as `high`. `chat-latest` receives no effort. OpenRouter reasoning
-models receive OpenRouter's `reasoning` object: a documented effort level, or for Claude
-and Gemini models without documented levels and with a known output limit a token budget
-of a share of it. Custom endpoints receive no reasoning parameter. Verbosity reaches the
-GPT-5 and GPT-6 reasoning models only, not the pro models or `chat-latest`. Temperature
-and top-p are left out while reasoning is active and for models that reject them.
-Without `--max-output-tokens`, OpenAI, Anthropic and Google models get their family's
-output limit, and an OpenRouter model whose output limit the capability facts document
-gets that limit, which also caps a larger set one. The service tier is sent with OpenAI
-calls only; a tier given for another provider by flag or settings default is ignored
-with a warning on stderr. `flex` goes only to the models OpenAI lists for Flex
-processing (GPT-6 and 6.1 but none from 6.2 on, GPT-5.6, 5.5, 5.4 and 5.2 and their mini
-and pro variants where listed); other models are sent no tier, with one warning per run.
+and 3.7/3.8 Flash. Claude Haiku 5.5, Opus 5, Sonnet 5 and Sonnet 5.5 stop thinking at
+`none`; Opus 5.5, Opus 5.6, Sonnet 5.6, Fable and Mythos always think and get `low`.
+`xhigh` and `max` reach Gemini Helium, Neon and Hydrogen as `xhigh`, other Gemini models
+as `high`. `chat-latest` receives no effort. OpenRouter reasoning models receive
+OpenRouter's `reasoning` object: a documented effort level, or for Claude and Gemini
+models without documented levels and with a known output limit a token budget of a share
+of it. Custom endpoints receive no reasoning parameter. Verbosity reaches the GPT-5 and
+GPT-6 reasoning models only, not the pro models or `chat-latest`. Temperature and top-p
+are left out while reasoning is active and for models that reject them. Without
+`--max-output-tokens`, OpenAI, Anthropic and Google models get their family's output
+limit, and an OpenRouter model whose output limit the capability facts document gets
+that limit, which also caps a larger set one. The service tier is sent with OpenAI calls
+only; a tier given for another provider by flag or settings default is ignored with a
+warning on stderr. `flex` goes only to the models OpenAI lists for Flex processing
+(GPT-6 and 6.1 but none from 6.2 on, GPT-5.6, 5.5, 5.4 and 5.2 and their mini and pro
+variants where listed); other models are sent no tier, with one warning per run.
 
 The family rules in `autoexcerpter/common/capability_table.py`, shared with
 ChronoTranscriber and ChronoMiner, feed the resolver in
@@ -954,14 +956,15 @@ Resume is the default. Each item is classified from the store alone
 | `blocked` | another live run holds the document's lease, or an open or unresolved batch holds its units | skip and list; a held lease makes the run exit 1 |
 | `refused` | pages remain to transcribe, but the stored pages used other image settings; or the run would write pages or summaries next to done ones made under another schema (see [Schemas](#schemas)) | count failed; name the changed keys or the changed schema |
 
-A failure never counts as complete, so a rerun retries failed pages. A page
-stopped by a content filter or refused by the model fails after one call
-(`error_type` `content_filter` or `refusal`) and is retried the same way. When a
-page's transcription changes, its summary is marked stale and made again. An
-input whose content hash changed since its units were stored is processed from
-scratch. When a stored document belongs to another input of the same name that
-still exists, as with two `doc.pdf` files sharing one `--output` folder, the plan
-stops with exit 2 before any work; give one of them another output folder.
+A failure never counts as complete, so a rerun retries failed pages. A page stopped by a
+content filter or refused by the model fails after one call (`error_type`
+`content_filter` or `refusal`) and is retried the same way, as is one whose answer
+missed the enforced schema (`schema_failed`). When a page's transcription changes, its
+summary is marked stale and made again. An input whose content hash changed since its
+units were stored is processed from scratch. When a stored document belongs to another
+input of the same name that still exists, as with two `doc.pdf` files sharing one
+`--output` folder, the plan stops with exit 2 before any work; give one of them another
+output folder.
 
 A run with `--pages` works only the selected pages and leaves the document
 `partial`; a later run picks up the rest (see [Input](#input)).

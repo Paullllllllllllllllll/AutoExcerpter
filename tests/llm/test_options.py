@@ -82,7 +82,11 @@ def _options(**changes: Any) -> dict[str, Any]:
             "anthropic",
             "claude-fable-5",
             _options(reasoning={"effort": "none"}),
-            {"max_tokens": 128000},
+            {
+                "max_tokens": 128000,
+                "thinking": {"type": "adaptive"},
+                "output_config": {"effort": "low"},
+            },
             id="anthropic-adaptive-none",
         ),
         pytest.param(
