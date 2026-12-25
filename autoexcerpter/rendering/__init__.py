@@ -7,9 +7,9 @@ Public interface, each returning a file's content:
 - ``markdown_summary``: the `.md` summary document.
 
 ``autoexcerpter.output.render`` feeds them from the store and writes the
-files. Citation deduplication and OpenAlex enrichment live in the
-``rendering.citations`` package (``CitationManager``); the writers call it
-internally. ``rendering.page_numbering`` settles the page numbers of the
+files. Both summary writers copy reference sections from the transcription
+through ``rendering.bibliography``. The ``rendering.citations`` package builds
+the separate SQLite index. ``rendering.page_numbering`` settles the page numbers of the
 summaries, ``rendering.equations`` converts LaTeX formulas to Word equations
 and ``rendering.locators`` formats page locators and Roman numerals.
 """

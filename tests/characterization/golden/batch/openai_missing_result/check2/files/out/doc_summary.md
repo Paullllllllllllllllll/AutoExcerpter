@@ -17,11 +17,8 @@
 
 - [Transcription failed: [transcription error: no result returned]]
 
----
+## References
 
-## Consolidated References
+Allen, R. C. (2001). The great divergence in European wages and prices from the Middle Ages to the First World War. *Explorations in Economic History, 38*(4), 411-447.
 
-*The following references were extracted from the document and consolidated. Duplicate citations have been merged, showing all pages where each citation appears. Where available, hyperlinks provide access to extended metadata via OpenAlex.*
-
-1. Allen, R. C. (2001). The great divergence in European wages and prices from the Middle Ages to the First World War. *Explorations in Economic History, 38*(4), 411-447. *(PDF p. 3)*
-2. Montanari, M. (1994). *The Culture of Food*. Oxford: Blackwell. *(PDF p. 3)*
+Montanari, M. (1994). *The Culture of Food*. Oxford: Blackwell.

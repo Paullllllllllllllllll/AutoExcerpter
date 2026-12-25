@@ -28,6 +28,11 @@ An unnumbered leaf without a folio.
 <page_break pdf="8"/>
 <page_number>10</page_number>
 BIBLIOGRAPHY
+Müller, J., & Østergaard, K. (1998). Über die Preise in Zürich. Basel.
+
+Allen, R. C. (2001). The great divergence in European wages and prices. *Explorations in Economic History*, 38(4), 411-447. doi:10.1006/exeh.2001.0775
+
+Müller, J., & Østergaard, K. (1998). Über die Preise in Zürich. Basel.
 <page_break pdf="9"/>
 <page_number>11</page_number>
 Table 3. Prices.

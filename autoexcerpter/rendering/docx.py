@@ -2,20 +2,18 @@
 
 Builds a formatted Word document with structured summaries, including:
 - LaTeX formulas as native Word equations (see ``rendering.equations``)
-- Citation deduplication with OpenAlex hyperlinks
+- Reference sections copied from the transcription
 - Document structure overview with page ranges
 - XML sanitization for safe DOCX output
 
-The archive is reproducible: the same summaries and time give the same
-bytes, since every zip member carries a fixed timestamp and the core
-properties record the given time.
+The archive is reproducible for a given transcription, summary and time.
+Every zip member carries a fixed timestamp and the core properties record
+the given time.
 """
 
 from __future__ import annotations
 
-import copy
 import io
-import logging
 import re
 import zipfile
 from dataclasses import dataclass
@@ -40,7 +38,6 @@ from autoexcerpter.constants import (
     COLOR_BLACK,
     COLOR_METADATA_GRAY,
     COLOR_PAGE_HEADING,
-    COLOR_REF_META_GRAY,
     COLOR_SECTION_RULE,
     FOOTER_FONT_PT,
     METADATA_FONT_PT,
@@ -51,8 +48,6 @@ from autoexcerpter.constants import (
     PAGE_MARGIN_CM,
     PAGE_WIDTH_CM,
     REF_FONT_PT,
-    REF_HANGING_INDENT_CM,
-    REF_META_FONT_PT,
     REF_SPACE_AFTER_PT,
     SECTION_HEADING_FONT_PT,
     SECTION_HEADING_SPACE_AFTER_PT,
@@ -60,7 +55,7 @@ from autoexcerpter.constants import (
     TITLE_FONT_PT,
     TITLE_SPACE_AFTER_PT,
 )
-from autoexcerpter.rendering.citations import CitationManager, enrich_if_enabled
+from autoexcerpter.rendering.bibliography import bibliography_text
 from autoexcerpter.rendering.equations import (
     add_math_to_paragraph,
     parse_latex_in_text,
@@ -68,17 +63,13 @@ from autoexcerpter.rendering.equations import (
 from autoexcerpter.rendering.summary import (
     PAGE_TYPE_LABELS,
     STRUCTURE_PAGE_TYPE_ORDER,
-    CitationSource,
     PageRenderData,
-    RenderedCitation,
     SummaryData,
     collapse_internal_newlines,
     format_structure_page_range,
     prepare_summary_data,
     sanitize_for_xml,
 )
-
-logger = logging.getLogger(__name__)
 
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 """The timestamp of every member of a summary archive (the zip epoch)."""
@@ -94,14 +85,19 @@ def add_formatted_text_to_paragraph(paragraph: Any, text: str) -> None:
                 paragraph, content, display=segment_type == "latex_display"
             )
         else:
-            # Markdown **bold** and *italic* become run formatting rather than
-            # literal asterisks.
-            for kind, piece in parse_markdown_emphasis(content):
-                run = paragraph.add_run(sanitize_for_xml(piece))
-                if kind in ("bold", "bold_italic"):
-                    run.bold = True
-                if kind in ("italic", "bold_italic"):
-                    run.italic = True
+            _add_emphasis(paragraph, content)
+
+
+def _add_emphasis(paragraph: Any, text: str, size: float | None = None) -> None:
+    """Write Markdown emphasis as Word runs, leaving other markup intact."""
+    for kind, piece in parse_markdown_emphasis(text):
+        run = paragraph.add_run(sanitize_for_xml(piece))
+        if size is not None:
+            run.font.size = Pt(size)
+        if kind in ("bold", "bold_italic"):
+            run.bold = True
+        if kind in ("italic", "bold_italic"):
+            run.italic = True
 
 
 # The italic alternative requires non-space flanking characters, as CommonMark
@@ -117,9 +113,7 @@ def parse_markdown_emphasis(text: str) -> list[tuple[str, str]]:
     """Split text into ``(kind, content)`` segments by Markdown emphasis.
 
     *kind* is ``"text"``, ``"bold"``, ``"italic"`` or ``"bold_italic"``.
-    Citation strings extracted by the LLM occasionally carry Markdown emphasis
-    (e.g. ``*The American Economic Review, 87*(2)``), which the DOCX writer
-    maps to run formatting.
+    The writer maps Markdown emphasis to Word runs in bullets and references.
     """
     segments: list[tuple[str, str]] = []
     last_end = 0
@@ -136,53 +130,6 @@ def parse_markdown_emphasis(text: str) -> list[tuple[str, str]]:
     if last_end < len(text):
         segments.append(("text", text[last_end:]))
     return segments or [("text", text)]
-
-
-def strip_markdown_emphasis(text: str) -> str:
-    """Remove Markdown emphasis markers, keeping the emphasized text."""
-    return _MARKDOWN_EMPHASIS_PATTERN.sub(
-        lambda m: m.group("bold_italic") or m.group("bold") or m.group("italic"),
-        text,
-    )
-
-
-def add_hyperlink(
-    paragraph: Any, url: str, text: str, size_pt: float | None = None
-) -> None:
-    """Add a hyperlink to a paragraph in a DOCX document.
-
-    When *size_pt* is set, the run is pinned to that point size (via ``w:sz``
-    /``w:szCs`` half-points) so it matches sibling runs instead of inheriting
-    the Normal style's default size.
-    """
-    part = paragraph.part
-    r_id = part.relate_to(
-        url,
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
-        is_external=True,
-    )
-
-    hyperlink = OxmlElement("w:hyperlink")
-    hyperlink.set(qn("r:id"), r_id)
-
-    new_run = OxmlElement("w:r")
-    rPr = OxmlElement("w:rPr")
-    rStyle = OxmlElement("w:rStyle")
-    rStyle.set(qn("w:val"), "Hyperlink")
-    rPr.append(rStyle)
-    if size_pt is not None:
-        half_points = str(int(size_pt * 2))
-        sz = OxmlElement("w:sz")
-        sz.set(qn("w:val"), half_points)
-        rPr.append(sz)
-        szCs = OxmlElement("w:szCs")
-        szCs.set(qn("w:val"), half_points)
-        rPr.append(szCs)
-    new_run.append(rPr)
-    new_run.text = text
-    hyperlink.append(new_run)
-
-    paragraph._p.append(hyperlink)
 
 
 def _rgb(color: int) -> RGBColor:
@@ -357,31 +304,20 @@ def _configure_page(document: Any) -> None:
 def docx_summary(
     summary_results: list[dict[str, Any]],
     document_name: str,
-    citation_manager: CitationSource | None = None,
-    data: Any = None,
+    citation_manager: object | None = None,
+    data: SummaryData | None = None,
     *,
     generated: datetime,
+    transcriptions: list[dict[str, Any]] | None = None,
 ) -> bytes:
-    """Return the DOCX summary of structured summary results as an archive.
+    """Render the page summaries and transcribed bibliography as Word.
 
-    Output order:
-    1. Title + Metadata
-    2. Document Structure (page type overview)
-    3. Content Summaries (in document order)
-    4. Consolidated References
-
-    When *citation_manager* (a citation manager or the stored citations) and
-    *data* are supplied by the pipeline they are already consolidated and
-    OpenAlex-enriched, so this writer renders them as-is (one enrichment pass
-    per item, shared with the Markdown writer). When called standalone they
-    are built (with default OpenAlex options) and enriched here. *generated*
-    is the time the metadata line and the core properties record.
+    Pass transcription rows in scan order. Without them the summary ends
+    after the page summaries. The citation_manager argument is ignored.
     """
-    if citation_manager is None or data is None:
-        citation_manager = CitationManager()
-        data = prepare_summary_data(summary_results, citation_manager)
-        citation_manager.consolidate()
-        enrich_if_enabled(citation_manager)
+    if data is None:
+        data = prepare_summary_data(summary_results, None)
+    references = bibliography_text(transcriptions or [], summary_results)
 
     document = Document()
     _apply_document_styles(document)
@@ -391,7 +327,7 @@ def docx_summary(
     _write_title(document, document_name, data, style_ids, generated)
     _write_structure(document, data.page_type_pages, style_ids)
     _write_page_summaries(document, data.page_render_items, style_ids)
-    _write_references(document, citation_manager, style_ids)
+    _write_references(document, references, style_ids)
     return _archive(document, generated)
 
 
@@ -501,153 +437,18 @@ def _write_page_summaries(
             )
 
 
-# The w:pPr and w:rPr elements of the reference formats, keyed by format.
-type _Formats = dict[tuple[Any, ...], Any]
-
-
-def _write_references(
-    document: Any, citation_manager: CitationSource, style_ids: _StyleIds
-) -> None:
-    """Write the Consolidated References section on a new page."""
-    citations_with_pages = citation_manager.get_citations_with_pages()
-    if not citations_with_pages:
+def _write_references(document: Any, text: str, style_ids: _StyleIds) -> None:
+    """Keep printed line breaks within each transcribed paragraph."""
+    if not text:
         return
-    logger.info(
-        "Processing %d unique citations for consolidated references section",
-        len(citations_with_pages),
-    )
-
     document.add_page_break()
-    references_heading = document.add_paragraph("Consolidated References")
-    references_heading._p.style = style_ids.heading1
+    heading = document.add_paragraph("References")
+    heading._p.style = style_ids.heading1
 
-    note_text = (
-        "The following references were extracted from the document and "
-        "consolidated. Duplicate citations have been merged, showing all "
-        "pages where each citation appears. Where available, hyperlinks "
-        "provide access to extended metadata via OpenAlex."
-    )
-    note_paragraph = document.add_paragraph()
-    note_run = note_paragraph.add_run(note_text)
-    note_run.italic = True
-    note_run.font.size = Pt(METADATA_FONT_PT)
-    note_run.font.color.rgb = _rgb(COLOR_METADATA_GRAY)
-
-    formats: _Formats = {}
-    for idx, (citation, page_range_str) in enumerate(citations_with_pages, start=1):
-        _write_reference(document, idx, citation, page_range_str, formats)
-
-
-def _reference_paragraph(document: Any, formats: _Formats) -> Any:
-    """Add a reference paragraph with the hanging indent of the references.
-
-    The first one sets its properties through python-docx; later ones get a
-    copy of the resulting ``w:pPr``, the same XML at a fraction of the cost.
-    """
-    paragraph = _add_paragraph(document)
-    ppr = formats.get(("paragraph",))
-    if ppr is not None:
-        paragraph._p.insert(0, copy.deepcopy(ppr))
-        return paragraph
-    rpf = paragraph.paragraph_format
-    rpf.left_indent = Cm(REF_HANGING_INDENT_CM)
-    rpf.first_line_indent = -Cm(REF_HANGING_INDENT_CM)
-    rpf.space_after = Pt(REF_SPACE_AFTER_PT)
-    formats[("paragraph",)] = copy.deepcopy(paragraph._p.pPr)
-    return paragraph
-
-
-def _reference_run(
-    paragraph: Any,
-    text: str,
-    formats: _Formats,
-    *,
-    size_pt: float,
-    bold: bool = False,
-    italic: bool = False,
-    color: int | None = None,
-) -> None:
-    """Add a run of *text*, its ``w:rPr`` built once per format and then copied."""
-    if "\t" in text or "\r" in text or "\n" in text:
-        run = paragraph.add_run(text)
-    else:
-        # The single w:t that python-docx writes for text without tabs or
-        # breaks, without its per-character scan.
-        run = paragraph.add_run()
-        if text:
-            run._r.add_t(text)
-    key = (size_pt, bold, italic, color)
-    rpr = formats.get(key)
-    if rpr is not None:
-        run._r.insert(0, copy.deepcopy(rpr))
-        return
-    if bold:
-        run.bold = True
-    if italic:
-        run.italic = True
-    run.font.size = Pt(size_pt)
-    if color is not None:
-        run.font.color.rgb = _rgb(color)
-    formats[key] = copy.deepcopy(run._r.rPr)
-
-
-def _write_reference(
-    document: Any,
-    idx: int,
-    citation: RenderedCitation,
-    page_range_str: str,
-    formats: _Formats,
-) -> None:
-    """Write one numbered reference with its pages and OpenAlex metadata."""
-    ref_paragraph = _reference_paragraph(document, formats)
-    _reference_run(ref_paragraph, f"[{idx}] ", formats, size_pt=REF_FONT_PT, bold=True)
-
-    citation_text = sanitize_for_xml(collapse_internal_newlines(citation.raw_text))
-
-    if citation.url:
-        # A hyperlink is a single styled run; drop emphasis markers.
-        add_hyperlink(
-            ref_paragraph,
-            citation.url,
-            strip_markdown_emphasis(citation_text),
-            size_pt=REF_FONT_PT,
-        )
-    else:
-        for kind, content in parse_markdown_emphasis(citation_text):
-            _reference_run(
-                ref_paragraph,
-                content,
-                formats,
-                size_pt=REF_FONT_PT,
-                bold=kind in ("bold", "bold_italic"),
-                italic=kind in ("italic", "bold_italic"),
-            )
-
-    if page_range_str:
-        _reference_run(
-            ref_paragraph,
-            f" ({page_range_str})",
-            formats,
-            size_pt=REF_FONT_PT,
-            italic=True,
-        )
-
-    if citation.metadata:
-        meta_info_parts = []
-        if citation.doi:
-            meta_info_parts.append(f"DOI: {citation.doi}")
-        if citation.metadata.get("publication_year"):
-            meta_info_parts.append(f"Year: {citation.metadata['publication_year']}")
-
-        if meta_info_parts:
-            _reference_run(
-                ref_paragraph,
-                f" [{', '.join(meta_info_parts)}]",
-                formats,
-                size_pt=REF_META_FONT_PT,
-                italic=True,
-                color=COLOR_REF_META_GRAY,
-            )
+    for block in text.split("\n\n"):
+        paragraph = _add_paragraph(document)
+        paragraph.paragraph_format.space_after = Pt(REF_SPACE_AFTER_PT)
+        _add_emphasis(paragraph, block, REF_FONT_PT)
 
 
 def _archive(document: Any, generated: datetime) -> bytes:

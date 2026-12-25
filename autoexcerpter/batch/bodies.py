@@ -120,6 +120,7 @@ def build_plan(
     transcription_format: str = "schema",
     caching: PromptCaching | None = None,
     schema_file: PhaseSchema | None = None,
+    citations_enabled: bool = True,
 ) -> BodyPlan:
     """Return the body plan of *phase*'s requests in *role*.
 
@@ -150,7 +151,12 @@ def build_plan(
         if plain:
             schema_file = None
     else:
-        schema, prompt = summary_prompt(context, transcription_format, schema_file)
+        schema, prompt = summary_prompt(
+            context,
+            transcription_format,
+            schema_file,
+            citations_enabled=citations_enabled,
+        )
         request_format = summary_request_format(response_format)
     return BodyPlan(
         role=role,

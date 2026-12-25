@@ -1,5 +1,9 @@
 # Changelog
 
+- **v1.21.0** (26 December 2026) -- Markdown and Word summaries copy the
+  transcribed bibliography in scan order. The separate SQLite citation index
+  and OpenAlex lookups remain on by default. `--no-citations` disables both
+  for direct and batch runs.
 - **v1.20.1** (24 December 2026) -- Reasoning effort `none` turns thinking off on the
   Claude models that think by default and allow it (Haiku 5.5, Opus 5, Sonnet 5, Sonnet
   5.5) and becomes `low` on those that always think (Opus 5.5 and 5.6, Sonnet 5.6,

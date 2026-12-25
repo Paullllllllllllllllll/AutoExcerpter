@@ -754,6 +754,10 @@
   "run_id": "<run-1>",
   "settings_fingerprint": "<sha256>",
   "spec": {
+    "citations.enabled": {
+      "source": "default",
+      "value": true
+    },
     "citations.openalex": {
       "source": "flag",
       "value": false
@@ -998,6 +1002,10 @@
   "run_id": "<run-2>",
   "settings_fingerprint": "<sha256>",
   "spec": {
+    "citations.enabled": {
+      "source": "default",
+      "value": true
+    },
     "citations.openalex": {
       "source": "flag",
       "value": false

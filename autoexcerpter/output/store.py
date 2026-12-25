@@ -25,7 +25,7 @@ position in the item (``original_input_order_index``):
 
 ``summaries`` holds one row per summarized page (``page`` is its 1-based
 position, ``page_information``, ``bullet_points`` and ``page_references``
-are JSON); ``citations`` the document's consolidated citations in rendered
+are JSON); ``citations`` the document's consolidated citations in index
 order. Units carry the model and provider of their role. ``batch_jobs``
 holds one row per document with batch work in flight: the
 ``run --batch`` whose stored spec governs its later steps and the summary
@@ -575,7 +575,7 @@ class SummaryRow:
 
 @dataclass(frozen=True)
 class CitationRow:
-    """A ``citations`` row: one consolidated citation in rendered order."""
+    """A ``citations`` row: one consolidated citation in index order."""
 
     text: str
     pages: str | None = None
@@ -734,7 +734,8 @@ def read_pages(
     writers take it: ``original_input_order_index``, ``image``,
     ``transcription``, ``page_index`` (the PDF page, when known) and, for a
     failed page, ``error``. Each summary carries the ``summaries`` row's
-    fields, ``references`` among them, and ``error`` when its call failed.
+    fields, its ``outcome``, ``stale`` when its transcription changed and ``error``
+    on failure.
     """
     transcriptions: list[dict[str, Any]] = []
     for idx, label, source_index, status, content, error in connection.execute(
@@ -757,14 +758,16 @@ def read_pages(
         idx,
         label,
         status,
+        stale,
+        outcome,
         error,
         page,
         info,
         bullets,
         references,
     ) in connection.execute(
-        "SELECT u.idx, u.label, u.status, u.error, s.page, s.page_information, "
-        "s.bullet_points, s.page_references FROM units AS u "
+        "SELECT u.idx, u.label, u.status, u.stale, u.outcome, u.error, s.page, "
+        "s.page_information, s.bullet_points, s.page_references FROM units AS u "
         "JOIN summaries AS s ON s.doc_id = u.doc_id AND s.idx = u.idx "
         "WHERE u.doc_id = ? AND u.kind = ? AND u.status != 'pending' "
         "ORDER BY u.idx",
@@ -773,6 +776,8 @@ def read_pages(
         summary: dict[str, Any] = {
             "original_input_order_index": int(idx),
             "image_filename": label,
+            "outcome": outcome,
+            "stale": bool(stale),
             "page": page,
             "page_information": _loaded(info),
             "bullet_points": _loaded(bullets),
@@ -785,7 +790,7 @@ def read_pages(
 
 
 def read_citations(connection: sqlite3.Connection, doc_id: int) -> list[CitationRow]:
-    """Return a document's citations in rendered order."""
+    """Return a document's citations in index order."""
     return [
         CitationRow(
             text=str(text),

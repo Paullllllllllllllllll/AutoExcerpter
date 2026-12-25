@@ -146,7 +146,10 @@ TRANSCRIPTIONS = [
         error="Rate limit exceeded",
         error_type="api",
     ),
-    _page(7, "<page_number>10</page_number>\nBIBLIOGRAPHY"),
+    _page(
+        7,
+        f"<page_number>10</page_number>\nBIBLIOGRAPHY\n{MUELLER}\n\n{ALLEN}\n\n{MUELLER}",
+    ),
     _page(8, "<page_number>11</page_number>\nTable 3. Prices."),
 ]
 
@@ -267,12 +270,26 @@ def _render(folder: Path) -> dict[str, str]:
         newline="",
     )
     markdown.write_text(
-        markdown_summary(SUMMARIES, NAME, manager, data, generated=GENERATED),
+        markdown_summary(
+            SUMMARIES,
+            NAME,
+            manager,
+            data,
+            generated=GENERATED,
+            transcriptions=TRANSCRIPTIONS,
+        ),
         encoding="utf-8",
         newline="",
     )
     document.write_bytes(
-        docx_summary(SUMMARIES, NAME, manager, data, generated=GENERATED)
+        docx_summary(
+            SUMMARIES,
+            NAME,
+            manager,
+            data,
+            generated=GENERATED,
+            transcriptions=TRANSCRIPTIONS,
+        )
     )
 
     return {

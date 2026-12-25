@@ -40,4 +40,9 @@ def printed_page_numbers(text: str | None) -> list[int]:
     return numbers
 
 
-__all__ = ["printed_page_numbers"]
+def without_page_numbers(text: str) -> str:
+    """Remove tagged folios without losing other text on the same line."""
+    return _PAGE_TAG_RE.sub("", text)
+
+
+__all__ = ["printed_page_numbers", "without_page_numbers"]

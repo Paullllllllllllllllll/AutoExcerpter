@@ -5,7 +5,7 @@ a unit that could not be stored fails the item, so the run counts it failed
 and exits non-zero. ``ItemProcessor.written_outputs`` lists every file
 written, which the ``--json`` run summary reports. Pending pages withhold the
 final outputs, and the DOCX and Markdown renderers fail independently but
-render the same stored citations.
+receive the same transcriptions.
 """
 
 from __future__ import annotations
@@ -363,20 +363,19 @@ class TestIndependentSummaryWriters:
         assert ".md" in suffixes
         assert processor.paths.summary_md.is_file()
 
-    def test_both_writers_render_the_same_stored_citations(
+    def test_both_writers_receive_the_same_stored_transcriptions(
         self,
         make_pdf: Callable[..., Path],
         tmp_path: Path,
         pipeline_env: MagicMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """The DOCX and Markdown renderers receive the citations the store holds."""
         captured: dict[str, Any] = {}
         citation = "Smith, J. (2020). A Title. Journal, 1, 1-2."
 
         def spy(kind: str, empty: str | bytes) -> Callable[..., str | bytes]:
-            def writer(*args: Any, **_: Any) -> str | bytes:
-                captured[kind] = args[2]
+            def writer(*args: Any, **kwargs: Any) -> str | bytes:
+                captured[kind] = kwargs["transcriptions"]
                 return empty
 
             return writer
@@ -397,11 +396,10 @@ class TestIndependentSummaryWriters:
             openalex_enabled=False,
         )
 
-        for kind in ("docx", "md"):
-            pairs = captured[kind].get_citations_with_pages()
-            assert [(pair[0].raw_text, pair[1]) for pair in pairs] == [
-                (citation, "p. 1")
-            ]
+        assert captured["docx"] == captured["md"]
+        (page,) = captured["md"]
+        assert page["original_input_order_index"] == 0
+        assert page["transcription"].startswith("Transcribed text of ")
 
 
 class TestLastRunReport:

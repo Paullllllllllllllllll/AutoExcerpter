@@ -15,6 +15,10 @@
       "gamma"
     ],
     "spec": {
+      "citations.enabled": {
+        "source": "default",
+        "value": true
+      },
       "citations.openalex": {
         "source": "flag",
         "value": false

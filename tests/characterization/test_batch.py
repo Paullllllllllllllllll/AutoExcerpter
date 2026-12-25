@@ -41,6 +41,7 @@ from tests.characterization.fakes import (
     SUMMARY,
     TRANSCRIPTION,
     FakeLLM,
+    FakeOpenAlex,
     Injection,
 )
 from tests.characterization.fakes_batch import (
@@ -250,6 +251,22 @@ def _assert_complete(stage: Stage) -> None:
 def _transcription_requests_are_images(stage: Stage) -> None:
     for request in stage.requests(TRANSCRIPTION):
         assert "image" in json.dumps(request["body"])
+
+
+def test_batch_check_honors_saved_citation_opt_out(
+    case: Callable[[Provider], Case], fake_openalex: FakeOpenAlex
+) -> None:
+    run = case("openai")
+    assert run.submit(openalex=True, extra=("--no-citations",)).result.exit_code == 0
+    mark = run.service.mark()
+    assert run.check("first").requests(SUMMARY)
+    prompts = run.service.request_records(mark)["prompts"]
+    assert any("skip citation extraction" in text for text in prompts.values())
+    _assert_complete(run.check("second"))
+    assert run.rows("SELECT page_references FROM page_summaries") == [(None,)] * PAGES
+    assert not run.rows("SELECT * FROM document_citations")
+    assert fake_openalex.requests == []
+    assert "## References" in (run.output / DOC.summary_md).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("provider", list(MODELS))

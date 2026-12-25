@@ -362,21 +362,23 @@ def _no_lookup(self: OpenAlexClient, citation_text: str) -> Any:
     raise AssertionError(f"OpenAlex was asked about {citation_text!r}")
 
 
-def test_citations_interrupted_in_their_enrichment_are_stored_by_the_render(
-    offline: Offline, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("citations", [True, False])
+def test_render_only_rebuilds_an_interrupted_index_when_enabled(
+    offline: Offline, monkeypatch: pytest.MonkeyPatch, citations: bool
 ) -> None:
     citation = "Smith, J. (2020). A Cited Work. Journal of Tests, 1, 1-2."
     offline.references = [{"citation": citation, "is_partial": False}]
     _interrupt(offline, monkeypatch, ItemFiles, "store_citations")
     monkeypatch.setattr(OpenAlexClient, "lookup", _no_lookup)
 
-    run_plan, result, _ = offline.run(openalex=True)
+    run_plan, result, _ = offline.run(openalex=True, citations=citations)
 
     assert [planned.name for planned in run_plan.render_only] == ["doc"]
     assert result.failed == 0
-    assert [row["text"] for row in read_rows(offline.db, "citations")] == [citation]
+    texts = [row["text"] for row in read_rows(offline.db, "citations")]
+    assert texts == ([citation] if citations else [])
     summary = ItemPaths.for_item("doc", offline.out).summary_md
-    assert citation in summary.read_text(encoding="utf-8")
+    assert citation not in summary.read_text(encoding="utf-8")
 
 
 def test_a_render_only_item_with_citations_leaves_them(

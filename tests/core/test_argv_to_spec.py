@@ -197,6 +197,7 @@ ROWS = [
         sets={"summary.fallback_context": None},
         defaults={"fallback_context": "Topics"},
     ),
+    _row("citations", "--no-citations", sets={"citations.enabled": False}),
     _row("openalex", "--no-openalex", sets={"citations.openalex": False}),
     _row("provider", "--provider", "anthropic", sets=_both("provider", "anthropic")),
     _row(

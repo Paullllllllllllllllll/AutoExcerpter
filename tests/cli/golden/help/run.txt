@@ -34,6 +34,8 @@ summary:
                         as text, a path to a text file, or none; default: none
 
 citations:
+  --citations, --no-citations
+                        collect page citations and build the SQLite index; default: on
   --openalex, --no-openalex
                         enrich citations with OpenAlex metadata; default: on
 

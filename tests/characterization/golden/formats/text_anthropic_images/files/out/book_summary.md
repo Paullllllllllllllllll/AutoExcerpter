@@ -15,3 +15,9 @@
 ### [No printed number; Image 3]
 
 - Bibliography page without summarizable prose.
+
+## References
+
+Allen, R. C. (2001). The great divergence in European wages and prices from the Middle Ages to the First World War. *Explorations in Economic History, 38*(4), 411-447.
+
+Montanari, M. (1994). *The Culture of Food*. Oxford: Blackwell.

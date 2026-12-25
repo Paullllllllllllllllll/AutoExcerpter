@@ -256,7 +256,7 @@ class ItemFiles:
         *offline* takes the metadata from the OpenAlex cache alone. Returns
         False when :attr:`stop` was set during the enrichment.
         """
-        if not self.job.summarize:
+        if not self.job.summarize or not self.job.citations_enabled:
             return True
         summaries = self._summaries()
         if not summaries:

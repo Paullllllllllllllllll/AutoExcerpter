@@ -16,7 +16,6 @@ SECTION_HEADING_FONT_PT = 13.0
 PAGE_HEADING_FONT_PT = 11.5
 BULLET_FONT_PT = 11.0
 REF_FONT_PT = 10.0
-REF_META_FONT_PT = 9.0
 FOOTER_FONT_PT = 9.0
 
 # Colors (0xRRGGBB, consumed by docx.shared.RGBColor).
@@ -24,7 +23,6 @@ COLOR_BLACK = 0x000000
 COLOR_METADATA_GRAY = 0x595959
 COLOR_SECTION_RULE = 0xAAAAAA
 COLOR_PAGE_HEADING = 0x1F3864
-COLOR_REF_META_GRAY = 0x595959
 
 # Vertical spacing (points).
 BODY_SPACE_AFTER_PT = 4
@@ -39,7 +37,6 @@ REF_SPACE_AFTER_PT = 2
 # Indentation (centimeters).
 BULLET_LEFT_INDENT_CM = 0.5
 BULLET_HANGING_INDENT_CM = 0.25
-REF_HANGING_INDENT_CM = 0.5
 
 # Phrases of the blank and untranscribable-page markers that
 # llm/transcription.py emits, matched case-insensitively as substrings so
@@ -103,13 +100,11 @@ __all__ = [
     "PAGE_HEADING_FONT_PT",
     "BULLET_FONT_PT",
     "REF_FONT_PT",
-    "REF_META_FONT_PT",
     "FOOTER_FONT_PT",
     "COLOR_BLACK",
     "COLOR_METADATA_GRAY",
     "COLOR_SECTION_RULE",
     "COLOR_PAGE_HEADING",
-    "COLOR_REF_META_GRAY",
     "BODY_SPACE_AFTER_PT",
     "TITLE_SPACE_AFTER_PT",
     "SECTION_HEADING_SPACE_BEFORE_PT",
@@ -120,7 +115,6 @@ __all__ = [
     "REF_SPACE_AFTER_PT",
     "BULLET_LEFT_INDENT_CM",
     "BULLET_HANGING_INDENT_CM",
-    "REF_HANGING_INDENT_CM",
     "is_blank_transcription",
     "ERROR_MARKERS",
     "MATH_NAMESPACE",

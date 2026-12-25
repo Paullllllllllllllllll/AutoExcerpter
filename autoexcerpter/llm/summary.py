@@ -138,6 +138,8 @@ def summary_prompt(
     context: str | None,
     transcription_format: str,
     schema_file: PhaseSchema | None = None,
+    *,
+    citations_enabled: bool = True,
 ) -> tuple[dict[str, Any], str]:
     """Return the summary schema and the system prompt of a summary call.
 
@@ -159,6 +161,13 @@ def summary_prompt(
     system_prompt = render_prompt_with_schema(
         prompt, schema.get("schema", schema), context=context
     )
+    if not citations_enabled:
+        # Keep the recorded schema valid for batches and resumes in either mode.
+        system_prompt += (
+            "\nFor this run, skip citation extraction. Return an empty array in "
+            "references on every page, overriding its field description. Still "
+            "classify reference lists as bibliography in page_types."
+        )
     return schema, system_prompt
 
 
@@ -187,6 +196,7 @@ def summary_entry(
     response_format: str,
     provider: str,
     counts: dict[str, int] | None = None,
+    citations_enabled: bool = True,
 ) -> dict[str, Any]:
     """Return a page's summary from a final answer, or its error placeholder.
 
@@ -221,7 +231,7 @@ def summary_entry(
         "page": page_num,
         "page_information": summary.get("page_information"),
         "bullet_points": summary.get("bullet_points"),
-        "references": summary.get("references"),
+        "references": summary.get("references") if citations_enabled else None,
         "provider": provider,
     }
     if counts and sum(counts.values()) > 0:
@@ -254,6 +264,7 @@ class SummaryManager:
         context: str | None = None,
         transcription_format: str = "schema",
         schema: PhaseSchema | None = None,
+        citations_enabled: bool = True,
     ) -> None:
         self.caller = env.caller("summary", phase)
         self.provider = self.caller.provider
@@ -265,8 +276,9 @@ class SummaryManager:
         self.rule = retry.schema_retries.get("summary", {}).get("validation_failure")
         self._jitter = (retry.jitter_min, retry.jitter_max)
         self.summary_context = context
+        self.citations_enabled = citations_enabled
         self.schema, self.system_prompt = summary_prompt(
-            context, transcription_format, schema
+            context, transcription_format, schema, citations_enabled=citations_enabled
         )
         self.caching = env.settings.prompt_caching
         self.plan = request_plan(
@@ -360,6 +372,7 @@ class SummaryManager:
             response_format=self.response_format,
             provider=self.provider,
             counts=counts,
+            citations_enabled=self.citations_enabled,
         )
         if "error" in entry:
             return entry

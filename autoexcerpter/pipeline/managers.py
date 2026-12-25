@@ -48,6 +48,7 @@ def build_managers(
         context=context,
         transcription_format=tx_format,
         schema=job.schemas.summary,
+        citations_enabled=job.citations_enabled,
     )
     return ItemManagers(transcription, summary)
 

@@ -2,7 +2,7 @@
 
 Covers the title and metadata line, the Document Structure section, the page
 summaries (headings, bullets, LaTeX, filtering, order, malformed input), the
-linked reference line and the text as a whole (LF newlines, one final
+transcribed bibliography and the text as a whole (LF newlines, one final
 newline). The full layout of a rich document, including the references
 block, is pinned by the read-back snapshot in test_readback_snapshots.py.
 """
@@ -12,12 +12,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
-import autoexcerpter.rendering.markdown as markdown_module
 from autoexcerpter.rendering.citations import CitationManager
 from autoexcerpter.rendering.markdown import markdown_summary
-from autoexcerpter.rendering.summary import build_render_context, prepare_summary_data
+from autoexcerpter.rendering.summary import prepare_summary_data
 
 GENERATED = datetime(2026, 10, 11, 9, 30, tzinfo=UTC)
 
@@ -168,23 +166,6 @@ class TestMarkdownMalformedInput:
 
         assert "- First part Second part" in content
 
-    def test_citation_newline_collapsed(self, tmp_path: Path) -> None:
-        result = _page(
-            1,
-            ["ok"],
-            references=[
-                {
-                    "citation": "Smith, J. (2020). *A Long\nBroken Title*. Press.",
-                    "is_partial": False,
-                }
-            ],
-        )
-
-        with patch.object(markdown_module, "enrich_if_enabled"):
-            content = _render(tmp_path, [result])
-
-        assert "A Long Broken Title" in content
-
     def test_control_character_in_heading_is_removed(self, tmp_path: Path) -> None:
         result = _page(7, ["A bullet"])
         result["page_information"]["page_number_integer"] = "7\x0b"
@@ -199,76 +180,22 @@ class TestMarkdownMalformedInput:
 # References
 # ============================================================================
 class TestMarkdownReferences:
-    """The Consolidated References line of a linked citation."""
+    def test_reference_text_is_copied_without_rewriting(self) -> None:
+        text = "3. *A Long\nTitle*.\n\n1. [Reprint]  1920.\n1. [Reprint]  1920."
+        pages = [{"transcription": f"## References\n{text}"}]
+        content = markdown_summary([], "Doc", generated=GENERATED, transcriptions=pages)
 
-    def test_linked_reference_escapes_brackets_and_shows_metadata(
-        self, tmp_path: Path
-    ) -> None:
-        """Brackets in the link text and spaces in the URL are escaped; the
-        pages and the DOI and year follow the link."""
-        results = [
-            _page(
-                1,
-                ["Content"],
-                references=[
-                    {
-                        "citation": "Author (2020). [Reprint] Title.",
-                        "is_partial": False,
-                    }
-                ],
-            )
-        ]
-        manager, data = build_render_context(results, openalex_enabled=False)
-        (citation,) = manager.citations.values()
-        citation.url = "https://example.com/a b"
-        citation.doi = "10.1234/test"
-        citation.metadata = {"publication_year": 2020}
+        assert content.endswith(f"## References\n\n{text}\n")
 
-        content = markdown_summary(results, "Test", manager, data, generated=GENERATED)
-
-        assert "## Consolidated References" in content
-        assert (
-            "1. [Author (2020). \\[Reprint\\] Title.](https://example.com/a%20b) "
-            "*(p. 1)* *[DOI: 10.1234/test, Year: 2020]*"
-        ) in content
-
-    @staticmethod
-    def _render_with_url(tmp_path: Path, url: str) -> str:
-        results = [
-            _page(
-                1,
-                ["A bullet"],
-                references=[
-                    {
-                        "citation": "Smith, J. (2020). *A Linked Work*. Press.",
-                        "is_partial": False,
-                    }
-                ],
-            )
-        ]
+    def test_citations_without_a_transcription_are_never_rendered(self) -> None:
+        result = _page(1, ["Body"], references=[{"citation": "From the model."}])
         manager = CitationManager()
-        data = prepare_summary_data(results, manager)
-        for citation in manager.citations.values():
-            citation.url = url
-
-        return markdown_summary(
-            results, "Doc", citation_manager=manager, data=data, generated=GENERATED
-        )
-
-    def test_angle_brackets_escaped_in_link_url(self, tmp_path: Path) -> None:
-        content = self._render_with_url(
-            tmp_path, "https://doi.org/10.1000/j.<seg>.2020"
-        )
-
-        assert "%3Cseg%3E" in content
-        assert "<seg>" not in content
-
-    def test_parentheses_escaped_in_link_url(self, tmp_path: Path) -> None:
-        content = self._render_with_url(
-            tmp_path, "https://doi.org/10.1016/S0140-6736(00)02800-3"
-        )
-
-        assert "%28" in content and "%29" in content
+        data = prepare_summary_data([result], manager)
+        for source, prepared in [(None, None), (manager, data)]:
+            content = markdown_summary(
+                [result], "Doc", source, prepared, generated=GENERATED
+            )
+            assert content.endswith("- Body\n")
 
 
 # ============================================================================

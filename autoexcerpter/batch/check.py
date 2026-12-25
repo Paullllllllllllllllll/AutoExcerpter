@@ -737,6 +737,7 @@ class _Advance:
                 transcription_format=job.transcription_format,
                 caching=self.database.clients.settings.prompt_caching,
                 schema_file=job.job.schemas.summary,
+                citations_enabled=job.job.citations_enabled,
             )
             await store_artifacts(
                 self.database.store, {"summary_schema": job.job.schemas.summary.text}

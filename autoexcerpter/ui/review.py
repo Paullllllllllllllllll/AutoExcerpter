@@ -269,8 +269,11 @@ def _run_line(spec: RunSpec, mark: _Mark) -> Line:
     if run.retranscribe:
         parts.append(mark("run.retranscribe", "retranscribe"))
     if spec.summary.enabled:
-        openalex = "on" if spec.citations.openalex else "off"
-        parts.append(mark("citations.openalex", f"OpenAlex {openalex}"))
+        if spec.citations.enabled:
+            openalex = "on" if spec.citations.openalex else "off"
+            parts.append(mark("citations.openalex", f"OpenAlex {openalex}"))
+        else:
+            parts.append(mark("citations.enabled", "citations off"))
     if run.batch:
         parts.append(mark("run.batch", "batch"))
     else:

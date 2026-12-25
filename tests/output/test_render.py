@@ -10,6 +10,7 @@ ones unless forced, and refuses a database that is not a current store.
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import sqlite3
 from collections.abc import Callable
@@ -18,6 +19,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from docx import Document
 
 import autoexcerpter.pipeline.managers as managers_module
 import autoexcerpter.run as core
@@ -205,11 +207,47 @@ def test_a_renderer_that_raises_marks_its_output_stale(
     assert rows[stored.transcription.name]["stale"] == 0
 
 
-def test_the_summaries_render_the_stored_citations(stored: ItemPaths) -> None:
+def test_citations_without_a_list_stay_in_the_index(stored: ItemPaths) -> None:
     text = stored.summary_md.read_text(encoding="utf-8")
 
-    assert CITATION in text
-    assert "*(pp. 1-2)*" in text
+    (citation,) = read_rows(
+        stored.output_dir / DATABASE_NAME, "document_citations", order_by=["position"]
+    )
+    assert (citation["text"], citation["pages"]) == (CITATION, "pp. 1-2")
+    assert "References" not in text
+    assert CITATION not in text
+    assert "References" not in Document(str(stored.summary_docx)).element.xml
+
+
+def test_render_reads_the_current_transcription_even_after_replacement(
+    stored: ItemPaths,
+) -> None:
+    stored.transcription.write_text("References\nEdited copy.", encoding="utf-8")
+    connection = sqlite3.connect(stored.output_dir / DATABASE_NAME)
+    try:
+        with connection:
+            connection.execute(
+                "UPDATE summaries SET page_information = ? WHERE idx = 0",
+                (json.dumps({"page_types": ["bibliography"]}),),
+            )
+            connection.execute(
+                "UPDATE units SET content = ? WHERE kind = 'transcription' AND idx = 0",
+                ("Replacement body.",),
+            )
+            connection.execute(
+                "UPDATE units SET content = ? WHERE kind = 'transcription' AND idx = 1",
+                ("Closing claim.\n## Works Cited\nZ. First.\nA. Second.",),
+            )
+    finally:
+        connection.close()
+
+    markdown = _rendered(stored.output_dir, "summary-md")
+    assert isinstance(markdown, str)
+    assert markdown.split("## References\n\n")[1] == "Z. First.\nA. Second.\n"
+    archive = _as_bytes(_rendered(stored.output_dir, "summary-docx"))
+    assert archive == _rendered(stored.output_dir, "summary-docx")
+    paragraphs = Document(io.BytesIO(archive)).paragraphs
+    assert [p.text for p in paragraphs[-2:]] == ["References", "Z. First.\nA. Second."]
 
 
 def _note(root: Path, message: str, *, current: bool) -> None:

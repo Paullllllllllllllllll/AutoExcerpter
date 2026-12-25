@@ -174,6 +174,7 @@ class BatchItem:
             role,
             context=self.context,
             transcription_format=self.transcription_format,
+            citations_enabled=self.job.citations_enabled,
             caching=caching,
             schema_file=schema_file,
         )

@@ -121,6 +121,7 @@ TUNING_FIELDS: Final = (
 )
 SAME_MODEL_FIELDS: Final = ("reasoning_effort", "service_tier", "response_format")
 RUN_FLAGS: Final = (
+    "citations",
     "openalex",
     "force",
     "retranscribe",
@@ -1168,7 +1169,8 @@ def _images_step(session: Session) -> Step:
 
 
 _RUN_FLAG_TITLES = {
-    "openalex": "Look up citations in OpenAlex",
+    "citations": "Collect citations in SQLite",
+    "openalex": "Look up collected citations in OpenAlex",
     "force": "Reprocess items whose outputs exist (--force)",
     "retranscribe": "Transcribe again instead of reusing stored pages",
     "dry_run": "Dry run: show the plan, no API calls or writes",
@@ -1231,7 +1233,7 @@ def _ask_run(ctx: StepContext, session: Session) -> Nav:
     state = ctx.state
 
     def shown(name: str) -> bool:
-        if name == "openalex":
+        if name in {"citations", "openalex"}:
             return bool(state.value("summarize"))
         return True
 

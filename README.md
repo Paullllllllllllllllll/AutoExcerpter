@@ -1,10 +1,10 @@
-# AutoExcerpter v1.20.1
+# AutoExcerpter v1.21.0
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
 AutoExcerpter transcribes PDFs and folders of page images with vision-language
-models, summarizes each page and builds a consolidated bibliography whose entries
-are enriched from OpenAlex. It runs on OpenAI, Anthropic, Google and OpenRouter
+models, summarizes each page and copies the transcribed bibliography into the
+summary. It runs on OpenAI, Anthropic, Google and OpenRouter
 models and on OpenAI-compatible endpoints that you name in the settings. The
 `run` command serves scripts and agents; the `ui` command walks you through a run
 in the terminal. `run --batch` submits the pages to the providers' batch APIs
@@ -21,10 +21,10 @@ sized to the model's image limits and sent to the transcription model, which
 returns the page text with Markdown structure, LaTeX math, footnotes, figure
 descriptions and the printed page number. AutoExcerpter cleans the text and writes
 the pages in scan order. In the summary stage (on by default), the summary model
-condenses each content page into bullet points and lists the references it cites.
-AutoExcerpter then corrects page numbers across the document, merges duplicate
-citations, looks them up in OpenAlex and renders the summary as Markdown and Word
-files.
+condenses each content page into bullet points. AutoExcerpter checks the page
+numbers and renders the summary as Markdown and Word files. By default, it
+also collects citations from every page in a separate SQLite index and
+looks them up in OpenAlex.
 
 Every page result goes into the output folder's database `autoexcerpter.sqlite`
 the moment it arrives, together with every provider response as received. The
@@ -171,6 +171,7 @@ context text.
 
 | Flag | Description | Default | In `defaults:` |
 | --- | --- | --- | --- |
+| `--citations`, `--no-citations` | collect page citations and build the SQLite index | on | yes |
 | `--openalex`, `--no-openalex` | enrich citations with OpenAlex metadata | on | yes |
 
 ### Model
@@ -658,17 +659,26 @@ page-number tag glued to a word is a note marker and becomes a footnote referenc
 
 The summary files list the document structure, one section per content page
 headed by its printed page number (or `[No printed number; PDF p. N]`, with an
-inferred number in brackets, `Page [6]`) and the consolidated references with
-their pages. Page numbers are checked per section (front matter, body,
+inferred number in brackets, `Page [6]`) and, when present, a References section.
+Page numbers are checked per section (front matter, body,
 appendix) against runs of consecutive detected numbers
 (`rendering/page_numbering.py`): a misread number inside a run is corrected,
 while an excerpt that skips pages, say from 12 to 30, keeps both runs. A short
 run inside another numbering, such as section numbers between folios, counts as
 misread, and a two-page spread that the neighboring numbers do not support is
-read as a single page. The
-Markdown file keeps LaTeX math as `$...$` and `$$...$$`; the Word file converts
-it to native Word equations (`rendering/equations.py`) and links references
-matched in OpenAlex.
+read as a single page. Markdown keeps LaTeX math in the bullets as `$...$`
+and `$$...$$`. Word converts it to native equations (`rendering/equations.py`).
+
+Both summaries copy the bibliography from the transcribed pages in scan
+order, keeping wording, line breaks, numbering and duplicates. The renderer
+replaces recognized headings such as "Bibliography" and "Literaturverzeichnis"
+with one "References" heading and removes printed page number tags. Word
+renders Markdown emphasis. Entries retain any errors in the transcription.
+
+The renderer uses the stored `bibliography` page type to identify pages
+without a heading. On a page that also contains prose, it needs a recognizable
+boundary. It skips ambiguous continuations and omits the section if it finds
+no entries. An unmarked running header may remain in the list.
 
 The files are rendered from the store once an item has every unit stored, each
 replaced atomically and recorded with its hash. A document renders to the same
@@ -839,9 +849,9 @@ window: OpenAI and Anthropic expire a batch after 24 hours and Google after 48.
 The limit is soft: a check fails an expired batch, and the wait then ends on its
 own; the limit bounds a wait whose checks cannot read the batch statuses. The
 later steps follow the `run --batch` that submitted the document: its stored
-spec sets the summary model, the formats and OpenAlex, and the summary context it
-read is kept with the document. `--formats` replaces the stored formats for the files
-this check writes; a list without a transcription format keeps the stored one.
+spec sets the summary model, formats, citation collection and OpenAlex lookups.
+The store keeps the summary context with the document. `--formats` replaces the
+formats for this check. Omitting the transcription format keeps the stored one.
 Prompts and machine settings come from the installed version and the current
 settings file, the schemas from the check's `--schemas-dir` and `schemas_dirs`
 folders (see [Schemas](#schemas)). A document whose done summaries were made
@@ -951,7 +961,7 @@ Resume is the default. Each item is classified from the store alone
 | `none` | no stored units | process from scratch |
 | `partial` | pages are pending or failed | transcribe them, then summarize them |
 | `transcription_only` | every page is transcribed, some summaries are missing, failed or stale | summarize those pages from the stored text |
-| `complete` | every unit is stored | skip (`items_skipped`); missing files, files rendered before a later run worked the item and files the store holds no record of are rendered again without model calls or OpenAlex requests (a document without stored citations gets them from the OpenAlex cache); a file that cannot be written counts the item failed |
+| `complete` | every unit is stored | skip (`items_skipped`); missing files, files rendered before a later run worked the item and files the store holds no record of are rendered again without model calls or OpenAlex requests (when citation collection is on, a missing index is rebuilt using cached metadata); a file that cannot be written counts the item failed |
 | `unstored` | output files exist without stored units, as after a `drop` that kept a file | skip and list; `--force` processes the item again |
 | `blocked` | another live run holds the document's lease, or an open or unresolved batch holds its units | skip and list; a held lease makes the run exit 1 |
 | `refused` | pages remain to transcribe, but the stored pages used other image settings; or the run would write pages or summaries next to done ones made under another schema (see [Schemas](#schemas)) | count failed; name the changed keys or the changed schema |
@@ -986,6 +996,22 @@ and the transcription file names both models. Each unit names the model that
 produced it.
 
 ## Citations and OpenAlex
+
+The SQLite index is independent of the References section in the summary.
+By default, the summary model supplies citations from the entire page,
+including the body and footnotes. The store exposes them in
+`page_summaries.page_references` and the merged index in `document_citations`.
+
+Use `--no-citations` or set `citations: false` under `defaults` to skip citation
+extraction, indexing and OpenAlex lookups. Use `--no-openalex` to keep the
+index without lookups. Both options leave the transcribed list in the summary.
+
+A resume keeps completed pages. With collection off, the index stays as it
+was and may cover only part of the document. A full reset clears it. To
+collect citations for pages summarized with collection off, run again with
+`--citations --force`. This reprocesses the entire document, including the
+transcription. To update only the summary files, use `render` with the
+desired summary formats.
 
 Citations from all pages are merged by a normalized key, then near-duplicates with
 the same first author and year are merged conservatively; different years or

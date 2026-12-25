@@ -12,10 +12,11 @@ from pathlib import Path
 
 import pytest
 
+from autoexcerpter.common.sqlite import read_rows
 from autoexcerpter.output.paths import ItemPaths
 from autoexcerpter.output.store import DATABASE_NAME
 from tests.characterization.adapter import RunResult, item_paths, run_tool
-from tests.characterization.fakes import SUMMARY, TRANSCRIPTION, FakeLLM
+from tests.characterization.fakes import SUMMARY, TRANSCRIPTION, FakeLLM, FakeOpenAlex
 from tests.characterization.golden import Normalizer
 from tests.characterization.inputs import (
     make_image_folder,
@@ -446,6 +447,65 @@ def test_image_folder_context_from_folder_sidecar(
 # ============================================================================
 # OpenAlex enrichment
 # ============================================================================
+def test_disable_citations_preserves_the_transcribed_list(
+    tmp_path: Path, docs_dir: Path, fake_llm: FakeLLM, fake_openalex: FakeOpenAlex
+) -> None:
+    pdf = make_pdf(docs_dir / "doc.pdf", pages=3)
+    output = tmp_path / "out"
+    result = run_tool(
+        pdf,
+        llm=fake_llm,
+        root=tmp_path,
+        output_dir=output,
+        openalex=True,
+        extra=("--no-citations",),
+    )
+    _assert_items_complete(result, 1)
+    prompts = fake_llm.system_prompts_for(SUMMARY)
+    assert prompts and all("skip citation extraction" in p for p in prompts)
+    assert fake_openalex.requests == []
+    database = output / DATABASE_NAME
+    rows = read_rows(database, "page_summaries", order_by=["order_index"])
+    assert [row["page_references"] for row in rows] == [None] * 3
+    assert not read_rows(database, "document_citations", order_by=["position"])
+    paths = result.paths("doc")
+    bibliography = paths.transcription.read_text(encoding="utf-8").split(
+        "## Bibliography\n\n"
+    )[1]
+    assert paths.summary_md.read_text(encoding="utf-8").endswith(
+        "## References\n\n" + bibliography
+    )
+
+
+def test_citation_opt_out_preserves_previous_work_until_a_full_reset(
+    tmp_path: Path, docs_dir: Path, fake_llm: FakeLLM
+) -> None:
+    pdf = make_pdf(docs_dir / "doc.pdf", pages=3)
+    output = tmp_path / "out"
+    database = output / DATABASE_NAME
+
+    def index() -> list[dict[str, object]]:
+        return read_rows(database, "document_citations", order_by=["position"])
+
+    run_tool(pdf, llm=fake_llm, root=tmp_path, output_dir=output, pages="1-2")
+    original = index()
+    assert original
+    for force in (False, True):
+        result = run_tool(
+            pdf,
+            llm=fake_llm,
+            root=tmp_path,
+            output_dir=output,
+            force=force,
+            extra=("--no-citations",),
+        )
+        _assert_items_complete(result, 1)
+        assert index() == ([] if force else original)
+        rows = read_rows(database, "page_summaries", order_by=["order_index"])
+        assert rows[2]["page_references"] is None
+        assert any(row["page_references"] for row in rows[:2]) == (not force)
+
+
 def test_pdf_openalex_enrichment(
     tmp_path: Path, docs_dir: Path, fake_llm: FakeLLM, golden: Golden
 ) -> None:
@@ -461,10 +521,19 @@ def test_pdf_openalex_enrichment(
 
     _assert_items_complete(result, 1)
     markdown = result.paths("doc").summary_md.read_text(encoding="utf-8")
-    assert "](https://doi.org/10.1006/exeh.2001.0775)" in markdown
-    assert "](https://openalex.org/W1000000002)" in markdown
-    montanari = next(line for line in markdown.splitlines() if "Montanari" in line)
-    assert "](" not in montanari
+    transcription = result.paths("doc").transcription.read_text(encoding="utf-8")
+    bibliography = transcription.split("## Bibliography\n\n")[1]
+    assert markdown.endswith("## References\n\n" + bibliography)
+    assert "openalex.org" not in markdown
+    assert "doi.org" not in markdown
+    rows = read_rows(
+        tmp_path / "out" / DATABASE_NAME, "document_citations", order_by=["position"]
+    )
+    assert {row["url"] for row in rows} == {
+        "https://doi.org/10.1006/exeh.2001.0775",
+        "https://openalex.org/W1000000002",
+        None,
+    }
 
     cache_file = tmp_path / "state" / "openalex_cache.json"
     assert cache_file.is_file()

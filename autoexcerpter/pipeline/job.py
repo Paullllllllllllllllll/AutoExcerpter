@@ -58,6 +58,7 @@ class ItemJob:
     original_max_side_px: int | None = None
     pages: PageRange | None = None
     schemas: RunSchemas = field(default_factory=packaged_schemas)
+    citations_enabled: bool = True
 
     def selected_pages(self, count: int) -> list[int]:
         """Return the 0-based pages the run works in an item of *count* pages.
@@ -169,13 +170,14 @@ def job_from_spec(
     key_env = settings.openalex.api_key_env
     openalex_key = os.environ.get(key_env, "").strip() if key_env else ""
     formats = spec.output.summary_formats
+    use_openalex = spec.citations.enabled and spec.citations.openalex
     openalex = (
         OpenAlexClient(
             settings.openalex.email or None,
             openalex_key or None,
             state_dir=settings.state_directory(),
         )
-        if spec.citations.openalex
+        if use_openalex
         else None
     )
     return ItemJob(
@@ -192,7 +194,8 @@ def job_from_spec(
         timeout=_seconds(settings.timeouts.request),
         context=spec.summary.context,
         fallback_context=spec.summary.fallback_context,
-        openalex_enabled=spec.citations.openalex,
+        citations_enabled=spec.citations.enabled,
+        openalex_enabled=use_openalex,
         openalex_max_requests=settings.openalex.max_requests,
         images=spec.images,
         openalex=openalex,

@@ -137,12 +137,13 @@ AutoExcerpter | new run   step 9
    Back
   answer: Synchronous
 ? Run options:
-   [x] Look up citations in OpenAlex
+   [x] Collect citations in SQLite
+   [x] Look up collected citations in OpenAlex
    [ ] Reprocess items whose outputs exist (--force)
    [ ] Transcribe again instead of reusing stored pages
    [ ] Dry run: show the plan, no API calls or writes
    [ ] Back
-  answer: Look up citations in OpenAlex
+  answer: Collect citations in SQLite, Look up collected citations in OpenAlex
 ? Parallel requests: [16] 16
 
 AutoExcerpter | new run   step 10

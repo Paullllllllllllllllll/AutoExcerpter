@@ -404,6 +404,7 @@ class _Writer:
                 error=error,
                 response_format=response_format,
                 provider=provider,
+                citations_enabled=job is None or job.job.citations_enabled,
             )
             if "error" not in payload:
                 transcription = self.rows.get(

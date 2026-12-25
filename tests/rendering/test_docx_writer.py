@@ -2,8 +2,8 @@
 
 Covers whole documents written to disk and read back (styles, page geometry,
 footer, headings, bullets, references), malformed input, reproducible
-archives, hyperlinks, formatted text with LaTeX and the Markdown emphasis
-parser used for bullets and citations.
+archives, formatted text with LaTeX and the Markdown emphasis
+parser used for bullets and references.
 """
 
 from __future__ import annotations
@@ -21,15 +21,11 @@ from docx.shared import Pt
 from autoexcerpter.rendering.docx import (
     ZIP_TIMESTAMP,
     add_formatted_text_to_paragraph,
-    add_hyperlink,
     docx_summary,
     parse_markdown_emphasis,
-    strip_markdown_emphasis,
 )
-from autoexcerpter.rendering.summary import build_render_context
 
 _HYPERLINK = qn("w:hyperlink")
-_TEXT = qn("w:t")
 GENERATED = datetime(2026, 10, 11, 9, 30, tzinfo=UTC)
 
 
@@ -37,11 +33,9 @@ def _write_docx(
     results: list[dict[str, Any]],
     output_path: Path,
     name: str,
-    manager: Any = None,
-    data: Any = None,
 ) -> None:
     """Write the DOCX summary of *results* to *output_path*."""
-    archive = docx_summary(results, name, manager, data, generated=GENERATED)
+    archive = docx_summary(results, name, generated=GENERATED)
     output_path.write_bytes(archive)
 
 
@@ -153,72 +147,33 @@ class TestCreateDocxSummarySmoke:
         ]
         assert [p.text for p in bullets] == ["Point A", "Point B"]
 
-    def test_citation_markdown_emphasis_rendered_as_runs(self, tmp_path: Path) -> None:
-        """Markdown emphasis in citation text becomes italic runs, not
-        literal asterisks."""
-        output_path = tmp_path / "summary.docx"
-        summary_results = [
-            _content_page(
-                5,
-                ["A point."],
-                references=[
-                    {
-                        "citation": "North, D. C. (1997). Cliometrics. "
-                        "*The American Economic Review, 87*(2), 412-414.",
-                        "is_partial": False,
-                    }
-                ],
-            )
-        ]
-        manager, data = build_render_context(summary_results, openalex_enabled=False)
-
-        _write_docx(summary_results, output_path, "Doc", manager, data)
-
-        doc = Document(str(output_path))
-        ref_paragraph = next(
-            p for p in doc.paragraphs if "American Economic Review" in p.text
+    def test_transcribed_references_keep_line_breaks_and_emphasis(self) -> None:
+        text = "References\nZ. *A long\ntitle*.\n\nA. A & B.\x0b $x^2$."
+        pages = [{"transcription": text}]
+        results = [_content_page(1, ["A point."], references=[{"citation": "Fake."}])]
+        archive = docx_summary(
+            results, "Doc", generated=GENERATED, transcriptions=pages
         )
-        assert "*" not in ref_paragraph.text
-        italic_text = "".join(run.text for run in ref_paragraph.runs if run.italic)
-        assert "The American Economic Review, 87" in italic_text
+        doc = Document(io.BytesIO(archive))
+        heading, first, second = doc.paragraphs[-3:]
 
-    def test_linked_reference_drops_emphasis_and_keeps_metadata(
-        self, tmp_path: Path
-    ) -> None:
-        """A citation with a URL is one hyperlink without emphasis markers,
-        followed by its pages and OpenAlex metadata."""
-        url = "https://doi.org/10.1234/linked"
-        results = [
-            _content_page(
-                1,
-                ["A point."],
-                references=[
-                    {
-                        "citation": "Smith, J. (2020). *A Linked Work*. Press.",
-                        "is_partial": False,
-                    }
-                ],
-            )
-        ]
-        manager, data = build_render_context(results, openalex_enabled=False)
-        (citation,) = manager.citations.values()
-        citation.url = url
-        citation.doi = "10.1234/linked"
-        citation.metadata = {"publication_year": 2020}
-        output_path = tmp_path / "summary.docx"
-
-        _write_docx(results, output_path, "Doc", manager, data)
-
-        doc = Document(str(output_path))
-        ref_paragraph = next(
-            p for p in doc.paragraphs if p._p.find(_HYPERLINK) is not None
+        assert heading.text == "References"
+        assert heading.style is not None and heading.style.name == "Heading 1"
+        assert first.text == "Z. A long\ntitle."
+        assert [run.text for run in first.runs if run.italic] == ["A long\ntitle"]
+        assert second.text == "A. A & B. $x^2$."
+        assert "oMath" not in second._p.xml
+        assert not list(doc.element.iter(_HYPERLINK))
+        assert archive == docx_summary(
+            results, "Doc", generated=GENERATED, transcriptions=pages
         )
-        link = ref_paragraph._p.find(_HYPERLINK)
-        link_text = "".join(t.text or "" for t in link.iter(_TEXT))
-        assert link_text == "Smith, J. (2020). A Linked Work. Press."
-        assert doc.part.rels[link.get(qn("r:id"))].target_ref == url
-        runs = "".join(run.text for run in ref_paragraph.runs)
-        assert runs == "[1]  (p. 1) [DOI: 10.1234/linked, Year: 2020]"
+
+    def test_no_transcription_never_reads_the_citation_manager(self) -> None:
+        pages = [_content_page(1, ["Body"], references=[{"citation": "From a note."}])]
+        archive = docx_summary(
+            pages, "Doc", citation_manager=object(), generated=GENERATED
+        )
+        assert Document(io.BytesIO(archive)).paragraphs[-1].text == "Body"
 
 
 class TestDocxWriterRobustness:
@@ -284,22 +239,6 @@ class TestReproducibleArchive:
 # ============================================================================
 # Paragraph helpers
 # ============================================================================
-class TestAddHyperlink:
-    """Tests for add_hyperlink."""
-
-    def test_adds_hyperlink_to_paragraph(self) -> None:
-        """The link run carries the text and an external relationship to the URL."""
-        doc = Document()
-        paragraph = doc.add_paragraph()
-
-        add_hyperlink(paragraph, "https://example.com", "Example Link")
-
-        link = paragraph._p.find(_HYPERLINK)
-        assert link is not None
-        assert "".join(t.text or "" for t in link.iter(_TEXT)) == "Example Link"
-        assert doc.part.rels[link.get(qn("r:id"))].target_ref == ("https://example.com")
-
-
 class TestAddFormattedTextToParagraph:
     """Tests for add_formatted_text_to_paragraph."""
 
@@ -345,7 +284,7 @@ class TestAddFormattedTextToParagraph:
 # Markdown emphasis
 # ============================================================================
 class TestMarkdownEmphasisHelpers:
-    """parse_markdown_emphasis and strip_markdown_emphasis edge cases."""
+    """Markdown emphasis edge cases."""
 
     def test_parse_mixed_emphasis(self) -> None:
         segments = parse_markdown_emphasis("a *b* c **d** e")
@@ -365,12 +304,6 @@ class TestMarkdownEmphasisHelpers:
 
     def test_unbalanced_asterisk_left_verbatim(self) -> None:
         assert parse_markdown_emphasis("87* (2)") == [("text", "87* (2)")]
-
-    def test_strip_markdown_emphasis(self) -> None:
-        assert (
-            strip_markdown_emphasis("*The Review, 87*(2) and **bold**")
-            == "The Review, 87(2) and bold"
-        )
 
     def test_space_flanked_asterisks_are_not_italic(self) -> None:
         """CommonMark: "a * b * c" is literal prose, not emphasis."""
@@ -392,6 +325,3 @@ class TestMarkdownEmphasisHelpers:
 
         assert segments == [("text", "a "), ("bold_italic", "b"), ("text", " c")]
         assert all("*" not in piece for _kind, piece in segments)
-
-    def test_strip_handles_triple_emphasis(self) -> None:
-        assert strip_markdown_emphasis("***x*** and **b** and *i*") == "x and b and i"

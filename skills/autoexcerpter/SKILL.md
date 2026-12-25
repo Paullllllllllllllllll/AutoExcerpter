@@ -57,7 +57,10 @@ Unless the user says otherwise:
   output directory (null means beside the input).
 - Omit model, image and context flags, so the settings file decides them. A task
   that edits the settings file restores it afterwards.
-- Keep summaries and OpenAlex enrichment on.
+- Keep summaries, citation collection and OpenAlex enrichment on by default.
+  Markdown and Word copy the transcribed bibliography in either mode. Use
+  `--no-citations` to skip the separate SQLite index and all OpenAlex lookups,
+  or `--no-openalex` to keep the index without lookups.
 - A folder of many short items takes `--open-items N` (8, for example): the run
   then keeps up to N items open under the one `--concurrency` limit, where
   otherwise a two-page item uses two request slots and leaves the rest idle. It

@@ -1385,6 +1385,8 @@ class _ItemRun:
         planned, spec = self.planned, self.run_plan.spec
         if spec.run.force or planned.resume.reset:
             await handle.reset()
+            if not spec.citations.enabled:
+                await handle.write_citations([])
         elif spec.run.retranscribe and planned.resume.state in _RESUMABLE:
             pages = self.run_plan.job.pages
             idxs = None
@@ -1755,9 +1757,8 @@ async def _render_only(
 ) -> ItemResult | _Blocked:
     """Write a complete item's missing or stale files from the store.
 
-    No model and no OpenAlex request is made. A document without stored
-    citations, as a run interrupted during their enrichment leaves it, gets
-    them consolidated first, with metadata from the OpenAlex cache alone.
+    No model or OpenAlex request is made. When citation collection is on,
+    rebuild a missing index with metadata from the OpenAlex cache alone.
     Returns the item's result with the files that hold its rendering, failed
     when a file could not be written; :class:`_Blocked` when another run
     holds its document.
@@ -1777,7 +1778,11 @@ async def _render_only(
             item_run.handle(store, doc_id, lease),
             events=env.events,
         )
-        if files.has_citations() or await files.store_citations(offline=True):
+        if (
+            not run_plan.job.citations_enabled
+            or files.has_citations()
+            or await files.store_citations(offline=True)
+        ):
             status = await files.write()
             ok = status.transcription_ok and status.summaries_ok
     except (LeaseLostError, OSError) as exc:

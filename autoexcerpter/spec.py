@@ -293,9 +293,10 @@ class SummarySpec:
 
 @dataclass(frozen=True)
 class CitationSpec:
-    """Citation enrichment."""
+    """Collection of page citations and OpenAlex enrichment."""
 
     openalex: bool
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -637,6 +638,15 @@ def _build_table() -> OptionTable:
             metavar="TEXT|PATH|none",
             default_help=CONTEXT_NONE,
             target="summary.fallback_context",
+        ),
+        Option(
+            "citations",
+            "--citations",
+            "collect page citations and build the SQLite index",
+            group="citations",
+            kind=Kind.SWITCH,
+            default=True,
+            target="citations.enabled",
         ),
         Option(
             "openalex",

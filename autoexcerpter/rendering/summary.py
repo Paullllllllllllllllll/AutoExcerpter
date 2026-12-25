@@ -10,9 +10,8 @@ from __future__ import annotations
 import logging
 import re
 import threading
-from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any
 
 from autoexcerpter.constants import ERROR_MARKERS
 from autoexcerpter.rendering.citations import (
@@ -27,93 +26,6 @@ from autoexcerpter.rendering.locators import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class RenderedCitation(Protocol):
-    """What a summary writer reads of one citation."""
-
-    @property
-    def raw_text(self) -> str:
-        """The citation text as the summary gave it."""
-
-    @property
-    def doi(self) -> str | None:
-        """The DOI OpenAlex returned, if any."""
-
-    @property
-    def url(self) -> str | None:
-        """The work's link OpenAlex returned, if any."""
-
-    @property
-    def metadata(self) -> Mapping[str, Any] | None:
-        """The OpenAlex metadata, if the citation was enriched."""
-
-
-class CitationSource(Protocol):
-    """The consolidated citations a summary writer renders, in order."""
-
-    def get_citations_with_pages(self) -> Sequence[tuple[RenderedCitation, str]]:
-        """Return ``(citation, page range)`` pairs in rendered order."""
-
-
-class CitationRecord(Protocol):
-    """One stored citation: its text, pages and OpenAlex metadata."""
-
-    @property
-    def text(self) -> str:
-        """The citation text."""
-
-    @property
-    def pages(self) -> str | None:
-        """The formatted page range on which the citation appears."""
-
-    @property
-    def partial(self) -> bool:
-        """Whether the summary marked the reference as incomplete."""
-
-    @property
-    def doi(self) -> str | None:
-        """The DOI OpenAlex returned, if any."""
-
-    @property
-    def url(self) -> str | None:
-        """The work's link OpenAlex returned, if any."""
-
-    @property
-    def metadata(self) -> Mapping[str, Any] | None:
-        """The OpenAlex metadata, if the citation was enriched."""
-
-
-@dataclass(frozen=True)
-class StoredCitation:
-    """A stored citation as the writers render it; no keys are derived."""
-
-    raw_text: str
-    doi: str | None
-    url: str | None
-    metadata: dict[str, Any] | None
-
-
-class StoredCitations:
-    """Citations read back from the store, in their stored order."""
-
-    def __init__(self, records: Iterable[CitationRecord]) -> None:
-        self._pairs = [
-            (
-                StoredCitation(
-                    raw_text=record.text,
-                    doi=record.doi,
-                    url=record.url,
-                    metadata=dict(record.metadata) if record.metadata else None,
-                ),
-                record.pages or "",
-            )
-            for record in records
-        ]
-
-    def get_citations_with_pages(self) -> list[tuple[StoredCitation, str]]:
-        """Return ``(citation, page range)`` pairs in stored order."""
-        return list(self._pairs)
 
 
 def sanitize_for_xml(text: str | None) -> str:
@@ -283,12 +195,7 @@ _ERROR_PLACEHOLDER_MARKERS: tuple[str, ...] = tuple(
 
 
 def collapse_internal_newlines(text: str) -> str:
-    """Collapse internal whitespace-newline runs to a single space.
-
-    Internal newlines in a bullet or citation string break Markdown list and
-    numbered-reference structure and land raw inside DOCX runs; flattening them
-    at render time keeps each item a single logical line.
-    """
+    """Keep a bullet on one line in both Markdown and Word."""
     return re.sub(r"\s*[\r\n]+\s*", " ", text)
 
 
@@ -425,8 +332,7 @@ def prepare_summary_data(
     Args:
         summary_results: Raw summary results from the API.
         citation_manager: The :class:`CitationManager` that collects the
-            pages' citations; None collects none (the citations are rendered
-            from the store).
+            pages' citations; None skips collection.
         position_label: ``"pdf"`` or ``"image"``: how a page without a printed
             number is located (``PDF p. N`` or ``Image N``).
 
@@ -458,7 +364,11 @@ def prepare_summary_data(
         page_types = page_info["page_types"]
         inferred = page_info["inferred"]
         position = _scan_position(result, fallback_positions)
-        references = _normalize_references(result.get("references"))
+        references = (
+            _normalize_references(result.get("references"))
+            if citation_manager is not None
+            else []
+        )
 
         numbered_pages: list[int] = []
         if isinstance(page_number, int):
@@ -541,17 +451,7 @@ def build_render_context(
     openalex: OpenAlexClient | None = None,
     stop: threading.Event | None = None,
 ) -> tuple[CitationManager, SummaryData]:
-    """Build one enriched-once render context shared by both writers.
-
-    Collects citations, runs the conservative :meth:`CitationManager.consolidate`
-    merge, and returns the (not-yet-enriched) manager plus the prepared
-    :class:`SummaryData`. The caller runs OpenAlex enrichment exactly once
-    (``enrich_if_enabled``) so both the DOCX and Markdown writers render from
-    identical, already-enriched citations. ``position_label`` is ``"pdf"`` or
-    ``"image"`` (see :func:`prepare_summary_data`). The OpenAlex options and
-    the *stop* signal are stored on the manager; *openalex* is the run's
-    shared client.
-    """
+    """Consolidate the page citations for the SQLite index before enrichment."""
     citation_manager = CitationManager(
         openalex_enabled=openalex_enabled,
         max_requests=(

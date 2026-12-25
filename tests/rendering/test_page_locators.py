@@ -420,19 +420,33 @@ class TestBibliographyOnlyPage:
         manager, data = build_render_context(results)
         assert [item.heading_text for item in data.page_render_items] == ["Page 20"]
 
+        transcriptions = [
+            {"original_input_order_index": 1, "transcription": "Original list."}
+        ]
         md = markdown_summary(
-            results, "doc", citation_manager=manager, data=data, generated=GENERATED
+            results,
+            "doc",
+            manager,
+            data,
+            generated=GENERATED,
+            transcriptions=transcriptions,
         )
         assert "### Page 21" not in md
         assert "### Page 20" in md
         assert "- **Bibliography**: p. 21" in md
-        assert "Atlantic Trade Networks" in md
-        assert "*(p. 21)*" in md
+        assert md.endswith("## References\n\nOriginal list.\n")
+        assert "Atlantic Trade Networks" not in md
+        assert manager.get_citations_with_pages()[0][1] == "p. 21"
 
         archive = docx_summary(
-            results, "doc", citation_manager=manager, data=data, generated=GENERATED
+            results,
+            "doc",
+            manager,
+            data,
+            generated=GENERATED,
+            transcriptions=transcriptions,
         )
         texts = [p.text for p in Document(io.BytesIO(archive)).paragraphs]
         assert "Page 20" in texts
         assert "Page 21" not in texts
-        assert any("Atlantic Trade Networks" in t and "(p. 21)" in t for t in texts)
+        assert texts[-2:] == ["References", "Original list."]

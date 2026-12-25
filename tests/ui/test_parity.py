@@ -234,6 +234,7 @@ def back_to_code_defaults(ws: Workspace) -> Script:
         "  reasoning_effort: medium\n"
         "  concurrency: 4\n"
         "  formats: [transcription-txt, summary-md, summary-docx]\n"
+        "  citations: false\n"
         "  openalex: false\n"
         "  context: none\n"
         "  fallback_context: regional cookery\n"
@@ -241,7 +242,7 @@ def back_to_code_defaults(ws: Workspace) -> Script:
     )
     answers = _base(pdf, "copy")
     answers[7] = "high"
-    answers[15:17] = [["openalex"], "16"]
+    answers[15:17] = [["citations", "openalex"], "16"]
     return Script(session, answers)
 
 
@@ -567,7 +568,7 @@ def batch_submission(ws: Workspace) -> Script:
     ws.keys("OPENAI_API_KEY")
     pdf = ws.pdf()
     answers = _base(pdf, "run")
-    answers[14:17] = [True, ["openalex", "dry_run"]]
+    answers[14:17] = [True, ["citations", "openalex", "dry_run"]]
     return Script(ws.session(), answers)
 
 
@@ -839,6 +840,7 @@ def test_code_defaults_chosen_against_settings_are_spelled_out(
     assert answers["beside_input"] is True
     assert answers["formats"] == DEFAULT_FORMATS
     assert answers["concurrency"] == 16
+    assert answers["citations"] is True
     assert answers["openalex"] is True
     words = played.command
     for flag, value in (
@@ -849,7 +851,7 @@ def test_code_defaults_chosen_against_settings_are_spelled_out(
         ("--concurrency", "16"),
     ):
         assert _flag_value(words, flag) == value
-    assert {"--beside-input", "--openalex"} <= set(words)
+    assert {"--beside-input", "--citations", "--openalex"} <= set(words)
     assert "--output" not in words
 
 
@@ -891,6 +893,8 @@ def test_the_force_action_and_the_dry_run_reach_the_command(
     assert dry.outcome.action is Decision.RUN
     run = dry.spec().run
     assert (run.dry_run, run.force, run.retranscribe) == (True, True, True)
+    assert not dry.spec().citations.enabled
+    assert "--no-citations" in dry.command
     assert not dry.spec().citations.openalex
 
 

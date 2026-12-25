@@ -51,12 +51,8 @@
 
 - Grain deliveries fell in 1610, and the magistrates fixed the bread assize twice.
 
----
+## References
 
-## Consolidated References
+Allen, R. C. (2001). The great divergence in European wages and prices from the Middle Ages to the First World War. *Explorations in Economic History, 38*(4), 411-447.
 
-*The following references were extracted from the document and consolidated. Duplicate citations have been merged, showing all pages where each citation appears. Where available, hyperlinks provide access to extended metadata via OpenAlex.*
-
-1. Allen, R. C. (2001). The great divergence in European wages and prices from the Middle Ages to the First World War. *Explorations in Economic History, 38*(4), 411-447. https://doi.org/10.1006/exeh.2001.0775 *(Images 2-3)*
-2. Braudel, F. (1979). *Civilisation matérielle, économie et capitalisme, XVe-XVIIIe siècle*. Paris: Armand Colin. *(p. xi; Image 2)*
-3. Montanari, M. (1994). *The Culture of Food*. Oxford: Blackwell. *(Image 3)*
+Montanari, M. (1994). *The Culture of Food*. Oxford: Blackwell.

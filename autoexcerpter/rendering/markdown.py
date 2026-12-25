@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from typing import Any
 
-from autoexcerpter.rendering.citations import CitationManager, enrich_if_enabled
+from autoexcerpter.rendering.bibliography import bibliography_text
 from autoexcerpter.rendering.summary import (
     PAGE_TYPE_LABELS,
     STRUCTURE_PAGE_TYPE_ORDER,
-    CitationSource,
     PageRenderData,
-    RenderedCitation,
     SummaryData,
     collapse_internal_newlines,
     format_structure_page_range,
@@ -20,50 +17,32 @@ from autoexcerpter.rendering.summary import (
     sanitize_for_xml,
 )
 
-logger = logging.getLogger(__name__)
-
 
 def markdown_summary(
     summary_results: list[dict[str, Any]],
     document_name: str,
-    citation_manager: CitationSource | None = None,
-    data: Any = None,
+    citation_manager: object | None = None,
+    data: SummaryData | None = None,
     *,
     generated: datetime,
+    transcriptions: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Return the Markdown summary of structured summary results.
+    """Render the page summaries and transcribed bibliography as Markdown.
 
-    Output order:
-    1. Title + Metadata
-    2. Document Structure (page type overview)
-    3. Content Summaries (in document order)
-    4. Consolidated References
-
-    Args:
-        summary_results: List of summary result dictionaries from the API.
-        document_name: Name of the source document for the title.
-        citation_manager: Optional consolidated and enriched citations shared
-            with the DOCX writer (a citation manager, or the stored citations).
-            Built (with default OpenAlex options) and enriched here when
-            omitted.
-        data: Optional pre-computed :class:`SummaryData` paired with
-            *citation_manager*.
-        generated: The time the metadata line records.
-
-    The text ends with exactly one newline.
+    Pass transcription rows in scan order. Without them the summary ends
+    after the page summaries. The citation_manager argument is ignored.
     """
-    if citation_manager is None or data is None:
-        citation_manager = CitationManager()
-        data = prepare_summary_data(summary_results, citation_manager)
-        citation_manager.consolidate()
-        enrich_if_enabled(citation_manager)
+    if data is None:
+        data = prepare_summary_data(summary_results, None)
+    references = bibliography_text(transcriptions or [], summary_results)
 
     lines = [
         *_title_lines(document_name, data, generated),
         *_structure_lines(data.page_type_pages),
         *_page_summary_lines(data.page_render_items),
-        *_reference_lines(citation_manager),
     ]
+    if references:
+        lines.extend(["## References", "", references])
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -111,63 +90,3 @@ def _page_summary_lines(page_render_items: list[PageRenderData]) -> list[str]:
             lines.append(f"- {sanitized_point}")
         lines.append("")
     return lines
-
-
-def _reference_lines(citation_manager: CitationSource) -> list[str]:
-    """Return the Consolidated References section, empty without citations."""
-    citations_with_pages = citation_manager.get_citations_with_pages()
-    if not citations_with_pages:
-        return []
-    logger.info(
-        "Processing %d unique citations for consolidated references section",
-        len(citations_with_pages),
-    )
-    lines = [
-        "---",
-        "",
-        "## Consolidated References",
-        "",
-        "*The following references were extracted from the document and "
-        "consolidated. Duplicate citations have been merged, showing all "
-        "pages where each citation appears. Where available, hyperlinks "
-        "provide access to extended metadata via OpenAlex.*",
-        "",
-    ]
-    for idx, (citation, page_range_str) in enumerate(citations_with_pages, start=1):
-        lines.append(_reference_line(idx, citation, page_range_str))
-    return lines
-
-
-def _reference_line(idx: int, citation: RenderedCitation, page_range_str: str) -> str:
-    """Return one numbered reference with its pages and OpenAlex metadata."""
-    citation_text = sanitize_for_xml(collapse_internal_newlines(citation.raw_text))
-
-    if citation.url:
-        # Escape link-breaking characters: brackets in the text and
-        # parentheses/spaces/angle brackets in the URL (DOIs like
-        # S0140-6736(00)… or ones carrying <...> segments).
-        link_text = citation_text.replace("[", "\\[").replace("]", "\\]")
-        link_url = (
-            citation.url.replace("(", "%28")
-            .replace(")", "%29")
-            .replace(" ", "%20")
-            .replace("<", "%3C")
-            .replace(">", "%3E")
-        )
-        line = f"{idx}. [{link_text}]({link_url})"
-    else:
-        line = f"{idx}. {citation_text}"
-
-    if page_range_str:
-        line += f" *({page_range_str})*"
-
-    if citation.metadata:
-        meta_parts = []
-        if citation.doi:
-            meta_parts.append(f"DOI: {citation.doi}")
-        if citation.metadata.get("publication_year"):
-            meta_parts.append(f"Year: {citation.metadata['publication_year']}")
-        if meta_parts:
-            line += f" *[{', '.join(meta_parts)}]*"
-
-    return line

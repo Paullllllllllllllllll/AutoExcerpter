@@ -4,10 +4,9 @@ Four formats exist: ``transcription-md`` and ``transcription-txt`` (the same
 text under either extension), ``summary-md`` and ``summary-docx``. Each
 renderer reads one document from a read-only connection: its done and
 failed units in page order (pending units are left out), the ``summaries``
-rows and the stored citations; OpenAlex is never asked here, since the item
-worker enriches the citations before it stores them. The transcription
-header and the summaries' metadata line show the document's ``updated_at``
-in UTC, so a document renders to the same bytes on any machine until its
+rows and the transcribed bibliography. The transcription header and the
+summaries' metadata line show the document's ``updated_at`` in UTC, so a
+document renders to the same bytes on any machine until its
 units change. The header notes a resume with another model when a run that wrote
 one of the document's current units recorded it. Text files end with
 exactly one newline; the DOCX archive is reproducible
@@ -51,7 +50,6 @@ from autoexcerpter.output.store import (
     KIND_SUMMARY,
     MODEL_NOTE_PREFIX,
     open_store,
-    read_citations,
     read_only_connection,
     read_pages,
     read_store,
@@ -59,7 +57,7 @@ from autoexcerpter.output.store import (
 from autoexcerpter.rendering.docx import docx_summary
 from autoexcerpter.rendering.markdown import markdown_summary
 from autoexcerpter.rendering.page_numbering import PageNumberProcessor
-from autoexcerpter.rendering.summary import StoredCitations, prepare_summary_data
+from autoexcerpter.rendering.summary import SummaryData, prepare_summary_data
 from autoexcerpter.rendering.transcription import transcription_text
 from autoexcerpter.spec import RENDER_FORMATS
 
@@ -168,27 +166,35 @@ def render_transcription(connection: sqlite3.Connection, doc_id: int) -> str:
 
 def _summary_parts(
     connection: sqlite3.Connection, doc_id: int
-) -> tuple[_Document, list[dict[str, Any]], Any, StoredCitations]:
+) -> tuple[_Document, list[dict[str, Any]], SummaryData, list[dict[str, Any]]]:
     document = _document(connection, doc_id)
-    _, summaries = read_pages(connection, doc_id)
+    transcriptions, summaries = read_pages(connection, doc_id)
     adjusted = PageNumberProcessor().adjust_and_sort_page_numbers(summaries)
     data = prepare_summary_data(adjusted, None, position_label=document.position_label)
-    return document, adjusted, data, StoredCitations(read_citations(connection, doc_id))
+    return document, adjusted, data, transcriptions
 
 
 def render_summary_md(connection: sqlite3.Connection, doc_id: int) -> str:
     """Return the Markdown summary of document *doc_id*."""
-    document, adjusted, data, citations = _summary_parts(connection, doc_id)
+    document, adjusted, data, transcriptions = _summary_parts(connection, doc_id)
     return markdown_summary(
-        adjusted, document.name, citations, data, generated=document.processed
+        adjusted,
+        document.name,
+        data=data,
+        transcriptions=transcriptions,
+        generated=document.processed,
     )
 
 
 def render_summary_docx(connection: sqlite3.Connection, doc_id: int) -> bytes:
     """Return the DOCX summary of document *doc_id*."""
-    document, adjusted, data, citations = _summary_parts(connection, doc_id)
+    document, adjusted, data, transcriptions = _summary_parts(connection, doc_id)
     return docx_summary(
-        adjusted, document.name, citations, data, generated=document.processed
+        adjusted,
+        document.name,
+        data=data,
+        transcriptions=transcriptions,
+        generated=document.processed,
     )
 
 

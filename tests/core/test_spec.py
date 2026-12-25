@@ -107,7 +107,7 @@ def _spec(rng: random.Random) -> RunSpec:
             context=rng.choice([None, CONTEXT_NONE, "Food History, Wages", "ctx.txt"]),
             fallback_context=rng.choice([None, "Prices, Wages", "fallback.txt"]),
         ),
-        citations=CitationSpec(openalex=rng.random() < 0.5),
+        citations=CitationSpec(openalex=rng.random() < 0.5, enabled=rng.random() < 0.5),
         transcription_model=transcription,
         summary_model=summary,
         images=ImageSpec(
@@ -161,6 +161,7 @@ _DEFAULT_VALUES: dict[str, list[Any]] = {
     "summarize": [True, False],
     "context": ["auto", "none", "Default topics", "ctx.txt"],
     "fallback_context": ["none", "Fallback topics", "fallback.txt"],
+    "citations": [True, False],
     "openalex": [True, False],
     "dpi": ["native", 200, 300],
     "image_detail": list(IMAGE_DETAILS),
@@ -235,7 +236,7 @@ def test_spec_from_effective_takes_defaults_for_fields_a_store_lacks() -> None:
     stored = {
         path: entry
         for path, entry in effective_spec(spec).items()
-        if path != "run.batch"
+        if path not in {"run.batch", "citations.enabled"}
     }
     assert spec_from_effective(stored) == spec
 
