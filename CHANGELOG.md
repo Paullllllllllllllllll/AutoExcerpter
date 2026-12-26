@@ -1,5 +1,9 @@
 # Changelog
 
+- **v1.21.1** (26 December 2026) -- Require LangChain Core 1.9.6 or later
+  so new installations pull in a LangSmith release that uses meteorjson.
+  The lockfile pins LangSmith 0.18.3 and drops orjson. The uv resolver
+  requires pyasn1 0.6.5 or later.
 - **v1.21.0** (26 December 2026) -- Markdown and Word summaries copy the
   transcribed bibliography in scan order. The separate SQLite citation index
   and OpenAlex lookups remain on by default. `--no-citations` disables both

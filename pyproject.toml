@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "autoexcerpter"
-version = "1.21.0"
+version = "1.21.1"
 description = "Document processing pipeline that transcribes and summarizes PDFs and image collections using vision-enabled LLMs"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -13,7 +13,7 @@ dependencies = [
     "PyMuPDF>=2.2,<3",
     "Pillow>=13.0",
     "PyYAML>=6.0",
-    "langchain-core>=1.9.1",
+    "langchain-core>=1.9.6",
     "langchain-openai>=1.8.7",
     "langchain-anthropic>=1.9.0",
     "langchain-google-genai>=4.5.4",
@@ -43,6 +43,9 @@ dev = [
     "pytest-mock>=3.17",
     "pytest-cov>=7.1",
 ]
+
+[tool.uv]
+constraint-dependencies = ["pyasn1>=0.6.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
