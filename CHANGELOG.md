@@ -1,5 +1,8 @@
 # Changelog
 
+- **v1.22.1** (28 December 2026) -- PDF rendering helpers now start Python
+  with `-P`. This keeps Python from adding the working folder to the front
+  of the import path, where a file could shadow a standard library module.
 - **v1.22.0** (28 December 2026) -- Redo selected pages without replacing the
   rest of a document. `run --redo summary --pages LIST` uses the stored
   transcription. `run --redo page --pages LIST` reads the input again before
