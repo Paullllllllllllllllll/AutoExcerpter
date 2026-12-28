@@ -192,6 +192,10 @@ run control:
                         reusing stored transcriptions; a complete item is skipped (--force redoes
                         it); with --pages only those of the selected pages, under the stored image
                         settings
+  --redo {summary,page}
+                        make the --pages of stored items again as candidates beside the stored
+                        pages: summary (from the stored transcription) or page (read the page
+                        again, then summarize it); the candidates command accepts them
   --concurrency N       parallel requests; default: 16
   --open-items N        items open at once, sharing the --concurrency requests; no effect with
                         --batch or on a single item; default: 1
@@ -232,6 +236,8 @@ Examples:
       --summary-model claude-sonnet-5
   Plan a folder run without API calls and print the plan as JSON:
     autoexcerpter run --input scans --all --dry-run --json
+  Summarize pages 68 and 104 of a stored PDF again, as candidates:
+    autoexcerpter run --input book.pdf --redo summary --pages 68,104
   Submit a folder to the batch APIs, then collect it later:
     autoexcerpter run --input scans --all --batch
     autoexcerpter batch check --input scans

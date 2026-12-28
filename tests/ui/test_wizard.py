@@ -170,6 +170,7 @@ def test_every_option_but_json_and_settings_belongs_to_a_step() -> None:
         "settings",
         "schemas_dir",
         "files",
+        "redo",
         *unprefixed,
         *pinned,
     }

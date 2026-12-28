@@ -25,7 +25,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         namespace = parser.parse_args(args)
     except UsageError as error:
-        if args[0] in ("render", "drop"):
+        if args[0] in ("render", "candidates", "drop"):
             from autoexcerpter.cli import store
 
             return store.report_usage_error(error, args)
@@ -53,6 +53,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from autoexcerpter.cli import store
 
         return store.execute_render(namespace)
+    if namespace.command == "candidates":
+        from autoexcerpter.cli import store
+
+        return store.execute_candidates(namespace)
     if namespace.command == "drop":
         from autoexcerpter.cli import store
 

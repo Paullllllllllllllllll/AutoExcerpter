@@ -51,6 +51,7 @@ EXEMPT: Final[Mapping[str, str]] = MappingProxyType(
             "given to the ui itself (ui --schemas-dir) and added to the command"
         ),
         "files": "exact item names for scripts; the UI selects by number or name",
+        "redo": "repairs named pages of stored items; decided on with candidates",
         **dict.fromkeys(
             ("openrouter_provider", *(f"{p}_openrouter_provider" for p in PHASES)),
             "pins one OpenRouter provider for scripted runs; the UI leaves the "
@@ -739,7 +740,14 @@ def test_the_ui_parser_accepts_the_settings_and_schema_folder_options(
 
 def test_the_exemptions_are_options_with_reasons() -> None:
     pinned = {"openrouter_provider", *(f"{p}_openrouter_provider" for p in PHASES)}
-    assert set(EXEMPT) == {"json", "settings", "schemas_dir", "files", *pinned}
+    assert set(EXEMPT) == {
+        "json",
+        "settings",
+        "schemas_dir",
+        "files",
+        "redo",
+        *pinned,
+    }
     assert set(EXEMPT) <= set(OPTIONS.names)
     assert all(reason.strip() for reason in EXEMPT.values())
     declared = {name for step in build_steps(Session(Settings())) for name in step.sets}

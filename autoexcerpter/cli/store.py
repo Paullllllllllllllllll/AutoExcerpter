@@ -1,9 +1,11 @@
-"""The store subcommands: render and drop documents.
+"""The store subcommands: render documents, decide on candidates, drop documents.
 
 ``render`` exits 0 when every file holds its rendering or was left alone
 because it was edited, 1 when a file could not be replaced or a document is
 held by another run, 2 for a missing input, an invalid settings file or a
-database it refuses. Both read the settings (``--settings FILE``) for the
+database it refuses. ``candidates`` exits 0 when it listed the candidates or
+every named page was changed, 1 when a page was refused or a file could not be
+replaced, 2 like ``drop``. All read the settings (``--settings FILE``) for the
 log file. ``drop`` exits 0 when every selected
 document was dropped (or would be, in a dry run), 1 when one was refused, 2
 for a missing store, a selection that is malformed or matches nothing, or a
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import sys
 from collections.abc import Callable, Sequence
@@ -26,7 +29,9 @@ from autoexcerpter import settings as settings_module
 from autoexcerpter.cli.parser import UsageError
 from autoexcerpter.common.contract import ExitCode, SummaryEmitter
 from autoexcerpter.common.log_setup import configure_logging
+from autoexcerpter.common.selection import parse_page_range
 from autoexcerpter.common.store import DropReport, StoreError
+from autoexcerpter.output.candidates import BULLETS, Snapshot
 from autoexcerpter.output.drop import (
     KEPT_FILE_HINT,
     DropInputError,
@@ -41,19 +46,30 @@ from autoexcerpter.output.render import (
     preview_database,
     render_database,
 )
-from autoexcerpter.output.store import DATABASE_NAME, read_store
+from autoexcerpter.output.store import (
+    DATABASE_NAME,
+    KIND_SUMMARY,
+    KIND_TRANSCRIPTION,
+    read_store,
+)
+from autoexcerpter.review import Decided, Decision, decide, listed
 from autoexcerpter.spec import (
+    CANDIDATES_OPTIONS,
     DROP_OPTIONS,
     RENDER_OPTIONS,
+    CandidatesSpec,
     DropSpec,
     RenderSpec,
     SpecError,
+    resolve_candidates,
     resolve_drop,
     resolve_render,
 )
 
 __all__ = [
+    "candidates_fields",
     "drop_fields",
+    "execute_candidates",
     "execute_drop",
     "execute_render",
     "render_fields",
@@ -273,7 +289,148 @@ def _execute_drop(spec: DropSpec, emitter: SummaryEmitter) -> int:
     return drop_exit_code(report)
 
 
+def _page_fields(page: Snapshot) -> dict[str, Any]:
+    """Return the readable content of a page snapshot."""
+    transcription = page.get(KIND_TRANSCRIPTION) or {}
+    summary = page.get(KIND_SUMMARY) or {}
+    bullets = page.get(BULLETS) or {}
+    return {
+        "transcription": transcription.get("content"),
+        "transcription_model": transcription.get("model"),
+        "summary_model": summary.get("model"),
+        **{
+            name: json.loads(bullets[name]) if bullets.get(name) else None
+            for name in ("page_information", "bullet_points", "page_references")
+        },
+    }
+
+
+def _candidate_fields(item: Decided, *, content: bool) -> dict[str, Any]:
+    """Return a candidate for the JSON line, both versions with *content*."""
+    candidate = item.candidate
+    fields: dict[str, Any] = {
+        "document": item.document,
+        "page": candidate.idx + 1,
+        "candidate_id": candidate.candidate_id,
+        "kind": candidate.kind,
+        "status": candidate.status,
+        "created_at": candidate.created_at,
+        "run_id": candidate.run_id,
+    }
+    if content:
+        fields["stored"] = _page_fields(candidate.stored)
+        fields["candidate"] = _page_fields(candidate.replacement)
+    return fields
+
+
+def candidates_fields(
+    *,
+    database: Path | None = None,
+    action: str = "list",
+    candidates: Sequence[dict[str, Any]] = (),
+    decision: Decision | None = None,
+    warnings: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Return the fields of the candidates summary.
+
+    ``candidates`` are the ones listed, each with the stored and the new
+    version of its page, or the ones the action changed, with the status they
+    had before. ``refused`` holds ``document``, ``page`` and ``reason``;
+    ``written``, ``kept`` and ``stale`` are the rendered files.
+    """
+    done = decision if decision is not None else Decision()
+    return {
+        "command": "candidates",
+        "action": action,
+        "database": None if database is None else str(database),
+        "candidates": list(candidates),
+        "refused": [
+            {"document": item.document, "page": item.page, "reason": item.reason}
+            for item in done.refused
+        ],
+        "written": [str(path) for path in done.written],
+        "kept": [str(path) for path in done.kept],
+        "stale": [str(path) for path in done.stale],
+        "warnings": [*warnings, *done.warnings],
+    }
+
+
+def _execute_candidates(spec: CandidatesSpec, emitter: SummaryEmitter) -> int:
+    loaded = _load_settings(spec.settings)
+    if isinstance(loaded, str):
+        _write(f"[ERROR] {loaded}")
+        emitter.emit(candidates_fields())
+        return ExitCode.USAGE
+    try:
+        database = find_database(spec.input)
+        selection = select_stored(
+            database, select=spec.select, files=spec.files, select_all=spec.all
+        )
+    except DropInputError as exc:
+        _write(f"[ERROR] {exc}")
+        emitter.emit(candidates_fields())
+        return ExitCode.USAGE
+    root, documents = database.parent, selection.documents
+    pages = parse_page_range(spec.pages) if spec.pages else None
+    for warning in selection.warnings:
+        _write(f"[WARNING] {warning}")
+    if spec.action is None or pages is None:
+        found = listed(root, documents, pages)
+        for item in found:
+            _write(_candidate_line(item))
+        _write(f"{len(found)} candidate(s) of {len(documents)} document(s).")
+        emitter.emit(
+            candidates_fields(
+                database=database,
+                candidates=[_candidate_fields(item, content=True) for item in found],
+                warnings=selection.warnings,
+            )
+        )
+        return ExitCode.OK
+    decision = asyncio.run(
+        decide(
+            root, documents, pages, spec.action, force=spec.force, dry_run=spec.dry_run
+        )
+    )
+    _report_decision(decision, spec.action, spec.dry_run)
+    emitter.emit(
+        candidates_fields(
+            database=database,
+            action=spec.action,
+            candidates=[
+                _candidate_fields(item, content=False) for item in decision.decided
+            ],
+            decision=decision,
+            warnings=selection.warnings,
+        )
+    )
+    return decision.exit_code
+
+
+def _candidate_line(item: Decided) -> str:
+    candidate = item.candidate
+    return (
+        f"{item.document}: page {candidate.idx + 1}, {candidate.kind} candidate "
+        f"{candidate.candidate_id}, {candidate.status}"
+    )
+
+
+def _report_decision(decision: Decision, action: str, dry_run: bool) -> None:
+    prefix = f"DRY-RUN: would {action} " if dry_run else f"{action}: "
+    for item in decision.decided:
+        _write(prefix + _candidate_line(item))
+    for refused in decision.refused:
+        page = "" if refused.page is None else f", page {refused.page}"
+        _write(f"[ERROR] refused {refused.document}{page}: {refused.reason}")
+    for path in decision.written:
+        _write(f"wrote {path}")
+    for warning in decision.warnings:
+        _write(f"[WARNING] {warning}")
+    _write(f"{prefix}{len(decision.decided)} page(s), {len(decision.refused)} refused.")
+
+
 _USAGE_FIELDS: dict[str, Callable[[], dict[str, Any]]] = {
+    "candidates": candidates_fields,
     "render": render_fields,
     "drop": drop_fields,
 }
@@ -333,6 +490,22 @@ def execute_render(args: argparse.Namespace) -> int:
         emitter,
         render_fields(),
         lambda: _execute(resolve_render(flags), emitter),
+    )
+
+
+def execute_candidates(args: argparse.Namespace) -> int:
+    """Run the parsed candidates options and return the exit code."""
+    configure_logging()
+    flags = CANDIDATES_OPTIONS.values(args)
+    emitter = SummaryEmitter(
+        sys.stdout if flags.get("json") else None,
+        dry_run=bool(flags.get("dry_run")),
+    )
+    return _guarded(
+        "Candidates",
+        emitter,
+        candidates_fields(),
+        lambda: _execute_candidates(resolve_candidates(flags), emitter),
     )
 
 

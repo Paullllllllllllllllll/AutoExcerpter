@@ -30,6 +30,7 @@ CASES = {
     "batch-check": ("batch", "check"),
     "batch-cancel": ("batch", "cancel"),
     "render": ("render",),
+    "candidates": ("candidates",),
     "drop": ("drop",),
     "ui": ("ui",),
 }

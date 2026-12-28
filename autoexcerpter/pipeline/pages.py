@@ -28,6 +28,8 @@ from autoexcerpter.common.render_workers import MAX_WORKERS
 from autoexcerpter.common.retry import RunStopped, StopSignal
 from autoexcerpter.common.store import LeaseLostError
 from autoexcerpter.constants import is_blank_transcription
+from autoexcerpter.imaging.payload import PdfPayloadSource
+from autoexcerpter.imaging.question import Question
 from autoexcerpter.llm.summary import placeholder_summary as failed_summary
 from autoexcerpter.output.store import (
     KIND_SUMMARY,
@@ -229,7 +231,7 @@ class PageRunner:
     ``(kind, idx)`` of every unit stored.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - per-item services and render controls
         self,
         *,
         item_name: str,
@@ -237,6 +239,7 @@ class PageRunner:
         transcribe_manager: Transcriber,
         summary_manager: Summarizer | None,
         transcription_provider: str | None,
+        orientation: Callable[[Question], Awaitable[str | None]] | None = None,
         pdf: bool = True,
         executor: concurrent.futures.Executor | None = None,
         stop: StopSignal | None = None,
@@ -246,6 +249,7 @@ class PageRunner:
         self.transcribe_manager = transcribe_manager
         self.summary_manager = summary_manager
         self.transcription_provider = transcription_provider
+        self.orientation = orientation
         self.pdf = pdf
         self.executor = executor
         self.stop = stop if stop is not None else StopSignal()
@@ -397,7 +401,7 @@ class PageRunner:
             return None
         async with unit_call(self.document, KIND_TRANSCRIPTION, index) as call:
             try:
-                result = await self._transcribe(index, source, image_name)
+                result = await self._transcribe(index, source, image_name, call)
                 if "error" not in result:
                     raw_text = result.get("transcription", "")
                     result["transcription"] = clean_transcription(raw_text)
@@ -482,16 +486,38 @@ class PageRunner:
     async def _render(self, source: PageSource, index: int) -> PagePayload:
         """Build the page payload in the executor."""
         loop = asyncio.get_running_loop()
+        if (
+            self.orientation is not None
+            and isinstance(source, PdfPayloadSource)
+            and source.check_orientation
+        ):
+            inspect = functools.partial(source.inspect_page, index, direct=True)
+            screen, question = await loop.run_in_executor(self.executor, inspect)
+            answer = None
+            if question is not None:
+                self.admit()
+                try:
+                    answer = await self.orientation(question)
+                except RunStopped:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - keep the original page
+                    logger.warning(
+                        "Orientation question failed on page %d: %s", index + 1, exc
+                    )
+                self.admit()
+            source = source.for_page(screen, question, answer)
         context = contextvars.copy_context()
         call = functools.partial(context.run, _build_payload, source, index)
         return await loop.run_in_executor(self.executor, call)
 
     async def _transcribe(
-        self, index: int, source: PageSource, image_name: str
+        self, index: int, source: PageSource, image_name: str, call: UnitCall
     ) -> dict[str, Any]:
         """Build the page payload and transcribe it, or record the failure."""
         try:
             payload = await self._render(source, index)
+        except RunStopped:
+            raise
         except Exception as e:  # noqa: BLE001 - a render failure fails one page
             logger.error(f"Error preparing page {image_name}: {e}")
             return {
@@ -503,6 +529,10 @@ class PageRunner:
                 "error_type": "preprocessing_failure",
                 "provider": self.transcription_provider,
             }
+        # A failed attempt write leaves the page pending even if transcription
+        # succeeds. Avoid paying for an answer the unit cannot store.
+        if call.recorder.failures:
+            raise call.recorder.failures[0]
         return {
             **(await self.transcribe_manager.transcribe_payload(payload)),
             "source_file": payload.source_file,

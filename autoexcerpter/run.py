@@ -20,6 +20,10 @@ whose run would write units of a kind next to done units of that kind made
 under another schema: each run records the hashes of its two schemas with
 its spec (:meth:`RunPlan.run_record`), and the check is repeated under the
 item's lease.
+
+``--redo`` works stored items only: it makes the selected pages again as
+candidates (:mod:`autoexcerpter.pipeline.redo`) and changes neither their
+units nor their files. :mod:`autoexcerpter.review` decides on them.
 """
 
 from __future__ import annotations
@@ -80,6 +84,8 @@ from autoexcerpter.llm import CallEnv, CapabilityError, ensure_image_support
 from autoexcerpter.llm.options import request_plan, response_format_for
 from autoexcerpter.llm.schemas import SchemaFileError
 from autoexcerpter.llm.types import PhaseModel
+from autoexcerpter.output.candidates import COMPONENT as CANDIDATES
+from autoexcerpter.output.candidates import REDO_PAGE, RedoPages, redo_pages
 from autoexcerpter.output.paths import ItemPaths
 from autoexcerpter.output.store import (
     KIND_SUMMARY,
@@ -112,6 +118,7 @@ from autoexcerpter.pipeline.item import (
     open_source,
 )
 from autoexcerpter.pipeline.job import ItemJob, job_from_spec
+from autoexcerpter.pipeline.redo import CandidateHandle, RedoProcessor
 from autoexcerpter.pipeline.scanner import Discovered, scan_input_path
 from autoexcerpter.pipeline.types import ItemSpec
 from autoexcerpter.pipeline.units import DocumentHandle, Stamp
@@ -154,6 +161,7 @@ _RESUMABLE = (ItemState.PARTIAL, ItemState.TRANSCRIPTION_ONLY)
 # Inputs hashed at once while planning; the threads overlap the file reads.
 _HASH_WORKERS = 8
 _OPEN_ITEMS = "run.open_items"
+_REDO = "run.redo"
 
 
 class PlanError(Exception):
@@ -210,7 +218,8 @@ class PlannedItem:
     prompt; *transcription_format* the transcription file's extension;
     *input_sha256* the hash of the input at planning. *images*, when set,
     replaces the run's image options for this item: the values stored with
-    its pages (see :meth:`_Classifier._stored_images`).
+    its pages (see :meth:`_Classifier._stored_images`). *redo* holds the pages
+    a ``--redo`` run works in the item, None in any other run.
     """
 
     item: ItemSpec
@@ -221,6 +230,7 @@ class PlannedItem:
     input_sha256: str | None = None
     completed_pages: int = 0
     images: ImageSpec | None = None
+    redo: RedoPages | None = None
 
     @property
     def name(self) -> str:
@@ -236,8 +246,8 @@ class PlannedItem:
     def state(self) -> str:
         """The resume state.
 
-        One of none, partial, transcription_only, complete, unstored, blocked
-        or refused.
+        One of none, partial, transcription_only, complete, unstored, blocked,
+        refused or redo.
         """
         return self.resume.state.value
 
@@ -330,11 +340,13 @@ class RunPlan:
 
         A batch check rebuilds the run's spec from it. ``run.open_items``
         appears only above 1: it changes when the run sends its calls, not
-        what it stores.
+        what it stores. ``run.redo`` appears only when given.
         """
         view = effective_spec(self.spec, self.sources)
         if self.spec.run.open_items == 1:
             del view[_OPEN_ITEMS]
+        if self.spec.run.redo is None:
+            del view[_REDO]
         return view
 
     def run_record(self) -> dict[str, dict[str, Any]]:
@@ -771,6 +783,8 @@ class _Classifier:
         )
         state = _classify(folder, item.output_stem, request)
         run = self.spec.run
+        if run.redo is not None:
+            return self._redo(folder, item, output_dir, digest, state)
         # --retranscribe --pages works some pages only, so it keeps the
         # stored image values in every state it resets pages from: a
         # document never mixes two image settings.
@@ -800,6 +814,70 @@ class _Classifier:
             input_sha256=digest,
             completed_pages=_completed_pages(folder, state),
             images=images,
+        )
+
+    def _redo(
+        self,
+        folder: FolderState,
+        item: ItemSpec,
+        output_dir: Path,
+        digest: str | None,
+        state: Classification,
+    ) -> PlannedItem:
+        """Return *item* planned for ``--redo``.
+
+        A blocked item stays blocked. One whose selected pages all have an
+        open candidate counts as complete. A page is read again under the
+        stored image values the run does not set itself.
+        """
+        name = item.output_stem
+        planned = PlannedItem(
+            item,
+            output_dir,
+            state,
+            transcription_format=self.job.transcription_format,
+            input_sha256=digest,
+        )
+        if state.state is ItemState.BLOCKED:
+            return planned
+        redo = _redo_pages(self.spec, self.job, folder, name, output_dir, digest)
+        if redo.refusal is not None:
+            after = ItemState.REFUSED, redo.refusal
+        elif redo.held and not redo.pages:
+            after = ItemState.COMPLETE, "every selected page has an open candidate"
+        else:
+            after = ItemState.REDO, f"{len(redo.pages)} page(s) to make again"
+        images = None
+        stored = _stored_record(folder, name)
+        if self.spec.run.redo == REDO_PAGE and stored is not None:
+            images = self.spec.images.over(_pinned_images(ImageSpec(), stored))
+        return replace(
+            planned,
+            resume=Classification(after[0], name, folder.doc_id(name), reason=after[1]),
+            images=images,
+            redo=redo,
+        )
+
+    def redo_warning(self, planned: PlannedItem) -> str | None:
+        """Return a warning when *planned* reads pages under other image settings.
+
+        The settings that an earlier version stored cannot always be set
+        again; the page then keeps its own record of them.
+        """
+        if planned.resume.state is not ItemState.REDO or planned.images is None:
+            return None
+        stored = _stored_record(self._folder(planned.output_dir), planned.name)
+        job = replace(self.job, images=planned.images)
+        request = ResumeRequest(
+            image_settings=_image_record(job),
+            settings_for=functools.partial(_image_record, job),
+        )
+        changed = image_changes(stored, request)
+        if not changed:
+            return None
+        return (
+            f"'{planned.name}': the pages are read again under other image settings "
+            f"than its stored pages ({', '.join(changed)})."
         )
 
     def _kept_images(
@@ -910,6 +988,45 @@ def _classify(folder: FolderState, name: str, request: ResumeRequest) -> Classif
         raise DuplicateOutputError(str(exc)) from exc
 
 
+def _redo_pages(
+    spec: RunSpec,
+    job: ItemJob,
+    folder: FolderState,
+    name: str,
+    output_dir: Path,
+    digest: str | None,
+) -> RedoPages:
+    """Return the pages of document *name* that ``--redo`` works."""
+    count = len(folder.units(name).get(KIND_TRANSCRIPTION, {}))
+    return redo_pages(
+        folder,
+        name,
+        output_dir,
+        kind=spec.run.redo or REDO_PAGE,
+        selected=job.selected_pages(count),
+        input_sha256=digest,
+        schemas=schema_hashes(job),
+    )
+
+
+def _redo_warnings(
+    classifier: _Classifier, groups: Mapping[ItemState, list[PlannedItem]]
+) -> tuple[str, ...]:
+    """Return the warnings on held pages and on other image settings."""
+    warnings = []
+    for planned in (*groups[ItemState.REDO], *groups[ItemState.COMPLETE]):
+        if planned.redo is not None and planned.redo.held:
+            pages = ", ".join(str(idx + 1) for idx in planned.redo.held)
+            warnings.append(
+                f"'{planned.name}': page(s) {pages} have an open candidate and are "
+                "left alone; accept or reject it to make another."
+            )
+        changed = classifier.redo_warning(planned)
+        if changed is not None:
+            warnings.append(changed)
+    return tuple(warnings)
+
+
 def _stores_transcriptions(folder: FolderState, state: Classification) -> bool:
     """Whether the classified document holds a transcribed page."""
     return state.doc_id is not None and bool(folder.transcribed(state.name))
@@ -999,6 +1116,17 @@ def plan(
         )
     selected, warnings = _select(discovered, spec, input_path)
     warnings = unentered + warnings
+    if job.check_orientation and any(item.kind == "pdf" for item in selected):
+        warnings += (
+            "images.check_orientation is on. Batch runs flag possible sideways PDF "
+            "tables without turning them. For a document with summaries, use "
+            "run --redo page --pages 68-68 for page 68, review the candidate and "
+            "apply it with candidates --pages 68-68 --accept. Page redo refuses "
+            "documents made with --no-summarize."
+            if spec.run.batch
+            else "images.check_orientation is on. Each suspected sideways PDF "
+            "table adds one orientation question to the transcription model.",
+        )
     _guard_duplicate_outputs(selected, base)
 
     names: dict[Path, set[str]] = {}
@@ -1024,7 +1152,7 @@ def plan(
     chosen = sorted(
         (
             planned
-            for state in (ItemState.NONE, *_RESUMABLE)
+            for state in (ItemState.NONE, ItemState.REDO, *_RESUMABLE)
             for planned in groups[state]
         ),
         key=lambda planned: order[id(planned.item)],
@@ -1047,6 +1175,7 @@ def plan(
         warnings=warnings
         + _plan_warnings(groups)
         + _unselected_warnings(job.pages, skipped)
+        + _redo_warnings(classifier, groups)
         + key_warnings,
         settings=settings,
         sources=dict(sources or {}),
@@ -1071,7 +1200,8 @@ class ItemResult:
     document, transcriptions and summaries, with their error types and
     errors. *stopped* is the reason the run stopped during the item, which
     then counts neither complete nor failed; *units_left* counts the units
-    it still needed.
+    it still needed. *candidates* are the 1-based pages of which a ``--redo``
+    run stored a candidate.
     """
 
     name: str
@@ -1084,6 +1214,7 @@ class ItemResult:
     failures: tuple[UnitRow, ...] = ()
     stopped: str | None = None
     units_left: int = 0
+    candidates: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1091,7 +1222,7 @@ class RunResult:
     """The outcome of a run.
 
     *usage* holds the tokens of the run's model calls per role
-    (transcription, summary), failed attempts included where the provider
+    (orientation, transcription, summary), failed attempts included where the provider
     reported them. *skipped* names the items not processed: complete,
     unstored and blocked ones, and those of which ``--pages`` selects no
     page. *rendered* are the absolute paths of the files of skipped complete
@@ -1242,7 +1373,12 @@ class _Stores:
     async def _open(self, key: Path) -> Store:
         key.mkdir(parents=True, exist_ok=True)
         try:
-            store = open_store(key, writer=_writer_options(self._events))
+            redo = self._plan.spec.run.redo is not None
+            store = open_store(
+                key,
+                writer=_writer_options(self._events),
+                extra=(CANDIDATES,) if redo else (),
+            )
             await store.open()
         except StoreError as exc:
             raise StoreRefusedError(str(exc)) from exc
@@ -1321,10 +1457,15 @@ class _ItemRun:
     async def lease(self) -> tuple[Store, int, Lease] | None:
         """Ensure the item's document and lease it; None when another holds it.
 
-        The input hash is recorded later, under the lease (:meth:`reset`).
+        The input hash is recorded later, under the lease (:meth:`reset`). A
+        ``--redo`` item keeps its document row as it is.
         """
         planned = self.planned
         store = await self.stores.get(planned.output_dir)
+        if planned.redo is not None and planned.resume.doc_id is not None:
+            doc_id = planned.resume.doc_id
+            lease = await store.acquire(doc_id)
+            return await self._leased(store, doc_id, lease)
         doc_id, lease = await asyncio.gather(
             store.ensure_document(
                 planned.name,
@@ -1333,6 +1474,12 @@ class _ItemRun:
             ),
             store.acquire(planned.name),
         )
+        return await self._leased(store, doc_id, lease)
+
+    async def _leased(
+        self, store: Store, doc_id: int, lease: Lease | None
+    ) -> tuple[Store, int, Lease] | None:
+        """Return the leased document; note who holds it when *lease* is None."""
         if lease is None:
             state = None
             with contextlib.suppress(StoreError, sqlite3.Error):
@@ -1344,7 +1491,7 @@ class _ItemRun:
             await _note(
                 store,
                 doc_id,
-                f"Skipping '{planned.name}': another run holds its document in "
+                f"Skipping '{self.planned.name}': another run holds its document in "
                 f"{store.path} ({self.held}).",
                 self.events,
             )
@@ -1368,6 +1515,19 @@ class _ItemRun:
             lease,
             transcription=Stamp(job.transcription.name, job.transcription.provider),
             summary=summary,
+        )
+
+    def redo_handle(self, handle: DocumentHandle) -> CandidateHandle:
+        """Return *handle* writing candidates instead of units."""
+        return CandidateHandle(
+            handle.store,
+            handle.doc_id,
+            handle.name,
+            handle.lease,
+            handle.transcription,
+            handle.summary,
+            kind=self.run_plan.spec.run.redo or REDO_PAGE,
+            input_sha256=self.planned.input_sha256 or "",
         )
 
     async def reset(self, handle: DocumentHandle) -> None:
@@ -1590,10 +1750,28 @@ async def _kept_back(
         return skip, None
     if env.stop.reason is not None:
         return None, _Unstarted()
-    refusal = _schema_change(run_plan, planned, store, doc_id)
+    if planned.redo is not None:
+        refusal = _redo_change(run_plan, planned)
+    else:
+        refusal = _schema_change(run_plan, planned, store, doc_id)
     if refusal is not None:
         return refusal, ItemResult(planned.name, False, planned.paths)
     return None
+
+
+def _redo_change(run_plan: RunPlan, planned: PlannedItem) -> str | None:
+    """Return why a leased ``--redo`` item is no longer as it was planned."""
+    now = _redo_pages(
+        run_plan.spec,
+        run_plan.job,
+        read_folder(planned.output_dir, (planned.name,)),
+        planned.name,
+        planned.output_dir,
+        planned.input_sha256,
+    )
+    if now.refusal is not None or now == planned.redo:
+        return now.refusal
+    return f"'{planned.name}' changed since the plan; run the command again."
 
 
 def _schema_change(
@@ -1672,7 +1850,8 @@ async def _run_item(  # noqa: PLR0913 - the item, its place and the run's object
         if planned.resume.note:
             await _note(store, doc_id, planned.resume.note, events)
         handle = item_run.handle(store, doc_id, lease)
-        await item_run.reset(handle)
+        if planned.redo is None:
+            await item_run.reset(handle)
         if clients is not None:
             batched = await _submit_item(run_plan, planned, handle, events, clients)
             return _batch_result(
@@ -1684,20 +1863,7 @@ async def _run_item(  # noqa: PLR0913 - the item, its place and the run's object
                 lambda: _left_partial(run_plan, store, doc_id),
                 lambda: _failed_units(store, doc_id),
             )
-        processor = ItemProcessor(
-            planned.item,
-            planned.output_dir,
-            _item_job(run_plan, planned),
-            handle,
-            context=planned.context,
-            events=events,
-            env=env,
-            force=run_plan.force,
-            scheduler=shared.scheduler if shared is not None else None,
-            ticket=ticket,
-            finish=shared.finish if shared is not None else None,
-            index=index,
-        )
+        processor = _processor(item_run, handle, index, env, shared, ticket)
         try:
             success = await processor.process()
         except RunStopped as exc:
@@ -1719,7 +1885,8 @@ async def _run_item(  # noqa: PLR0913 - the item, its place and the run's object
         tuple(str(path) for path in processor.written_outputs) if processor else ()
     )
     report = processor.last_run_report if processor else None
-    partial = success and _left_partial(run_plan, store, doc_id)
+    redone = isinstance(processor, RedoProcessor)
+    partial = success and not redone and _left_partial(run_plan, store, doc_id)
     events.item_finished(
         ItemFinished(
             name,
@@ -1739,9 +1906,44 @@ async def _run_item(  # noqa: PLR0913 - the item, its place and the run's object
         outputs,
         report,
         partial=partial,
-        failures=() if success else _failed_units(store, doc_id),
+        failures=() if success or redone else _failed_units(store, doc_id),
         stopped=stopped,
         units_left=processor.units_left if processor and stopped else 0,
+        candidates=processor.made if isinstance(processor, RedoProcessor) else (),
+    )
+
+
+def _processor(
+    item_run: _ItemRun,
+    handle: DocumentHandle,
+    index: int,
+    env: CallEnv,
+    shared: _Shared | None,
+    ticket: ItemTicket | None,
+) -> ItemProcessor:
+    """Return the processor of a leased item, a ``--redo`` one's its own."""
+    run_plan, planned = item_run.run_plan, item_run.planned
+    options: dict[str, Any] = {
+        "context": planned.context,
+        "events": env.events,
+        "env": env,
+        "force": run_plan.force,
+        "scheduler": shared.scheduler if shared is not None else None,
+        "ticket": ticket,
+        "finish": shared.finish if shared is not None else None,
+        "index": index,
+    }
+    item, folder = planned.item, planned.output_dir
+    job = _item_job(run_plan, planned)
+    if planned.redo is None:
+        return ItemProcessor(item, folder, job, handle, **options)
+    return RedoProcessor(
+        item,
+        folder,
+        job,
+        item_run.redo_handle(handle),
+        pages=planned.redo.pages,
+        **options,
     )
 
 

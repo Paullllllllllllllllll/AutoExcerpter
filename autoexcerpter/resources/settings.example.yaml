@@ -104,6 +104,9 @@ openalex:
 # keeps the model's default (3000 for gpt-6-luna, none for other models).
 images:
   original_max_side_px: null
+  # Ask the transcription model about possible sideways PDF tables.
+  # Batch runs only flag these pages for review.
+  check_orientation: false
 
 # Provider prompt caching of the system prompt (instructions and schema).
 prompt_caching:

@@ -59,6 +59,7 @@ class ItemJob:
     pages: PageRange | None = None
     schemas: RunSchemas = field(default_factory=packaged_schemas)
     citations_enabled: bool = True
+    check_orientation: bool = False
 
     def selected_pages(self, count: int) -> list[int]:
         """Return the 0-based pages the run works in an item of *count* pages.
@@ -200,6 +201,7 @@ def job_from_spec(
         images=spec.images,
         openalex=openalex,
         original_max_side_px=settings.images.original_max_side_px,
+        check_orientation=settings.images.check_orientation,
         pages=parse_page_range(spec.input.pages) if spec.input.pages else None,
         schemas=(
             schemas if schemas is not None else resolve_schemas(settings.schemas_dirs)

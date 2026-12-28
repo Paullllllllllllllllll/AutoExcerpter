@@ -1,4 +1,4 @@
-# AutoExcerpter v1.21.1
+# AutoExcerpter v1.22.0
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -10,7 +10,9 @@ models and on OpenAI-compatible endpoints that you name in the settings. The
 in the terminal. `run --batch` submits the pages to the providers' batch APIs
 instead, and `batch check` collects them. `render` writes the files again from
 the store without model calls, and `drop` deletes stored documents so that the
-next run processes them from scratch. Please report bugs on the
+next run processes them from scratch. `run --redo` creates new versions of
+selected pages. Use `candidates` to compare and accept or reject each one.
+Please report bugs on the
 [GitHub issue tracker](https://github.com/Paullllllllllllllllll/AutoExcerpter/issues).
 
 ## Overview
@@ -216,6 +218,7 @@ option but the OpenRouter provider, for example as `model` or
 | --- | --- | --- | --- |
 | `--force` | reprocess items whose outputs exist (resume is the default): every stored page of the item is reset, also outside --pages | | no |
 | `--retranscribe` | transcribe a partial, transcription-only or refused item again instead of reusing stored transcriptions; a complete item is skipped (--force redoes it); with --pages only those of the selected pages, under the stored image settings | | no |
+| `--redo {summary,page}` | make the --pages of stored items again as candidates beside the stored pages: summary (from the stored transcription) or page (read the page again, then summarize it); the candidates command accepts them | | no |
 | `--concurrency N` | parallel requests | 16 | yes |
 | `--open-items N` | items open at once, sharing the --concurrency requests; no effect with --batch or on a single item | 1 | yes |
 | `--batch`, `--no-batch` | submit the pages and summaries to the providers' batch APIs | off | yes |
@@ -259,12 +262,13 @@ one JSON line on every exit, errors and interrupts included. Each line holds
 | `items_submitted` | items whose units wait in batches for `batch check` (`--batch`); they count neither complete nor failed |
 | `stopped` | the reason the run stopped with exit code 3 (the error of the call after which the provider serves no further calls), else `null` |
 | `outputs` | absolute paths of the files written: those of complete items rendered again, then those of the processed items, item by item, then the databases |
-| `usage` | tokens per role (`transcription`, `summary`) and their sum under `total`, each with `input_tokens`, `output_tokens`, `total_tokens`, `cached_tokens` (input read from the provider's prompt cache) and `reasoning_tokens` |
+| `usage` | tokens per role (`orientation`, `transcription`, `summary`) and their sum under `total`, each with `input_tokens`, `output_tokens`, `total_tokens`, `cached_tokens` (input read from the provider's prompt cache) and `reasoning_tokens` |
 
 A dry run that plans successfully prints the same fields, with `items_total` the
 items it would process, `items_skipped` the items it would leave alone and a
 zero `usage`, and adds the plan: `to_process` lists each item's `name`, resume
-`state` and `completed_pages`; `skipped` names the items left alone (complete,
+`state` and `completed_pages` (and its `redo_pages` under `--redo`); `skipped`
+names the items left alone (complete,
 unstored and blocked); `unstored`, `blocked` and `refused` list those items with
 their `name` and `reason`; `spec` maps every field of the effective run
 specification, such as `transcription_model.model`, to its `value` and `source`
@@ -385,7 +389,9 @@ state_dir: ''                       # '' means ~/.autoexcerpter
 logs_dir: ''                        # '' writes no log file
 schemas_dirs: []                    # folders of replacement schemas, see Schemas
 openalex: {email: '', api_key_env: OPENALEX_API_KEY, max_requests: 300}
-images: {original_max_side_px: null}   # null keeps the model's default
+images:
+  original_max_side_px: null           # null keeps the model's default
+  check_orientation: false             # check PDF pages for sideways tables
 prompt_caching:
   enabled: true
   anthropic: {ttl: 5m}              # 5m or 1h
@@ -580,6 +586,31 @@ page. A `native` render, like a numeric one, holds at most 24 megapixels, and a
 page rendered smaller for that reason records the downscale reason
 `memory_guard`. A Gemini page whose image and prompt text together exceed 20 MB
 fails without a request.
+
+Set `images.check_orientation: true` to check PDF pages for sideways tables.
+The default is `false`. AutoExcerpter compares horizontal and vertical bands
+of ink and checks the direction of visible PDF text. It ignores invisible
+text layers. In direct runs, only suspected sideways pages cost an extra
+question to the transcription model. The model picks the reading direction.
+The ink must support a quarter turn and visible text must agree. AutoExcerpter
+keeps landscape pages and pages with strong horizontal lines of text in
+either half unchanged to protect two-page spreads. When a table turns, the
+whole image turns, including any running head. The PDF stays unchanged.
+
+Batch runs only flag suspected pages. Check cropped spreads against the scan.
+For a document with summaries, use `run --redo page --pages 68-68` to read
+page 68 again in a direct run. Review the [candidate](#redoing-pages) and
+apply it with `candidates --pages 68-68 --accept`. Page redo refuses documents
+made with `--no-summarize`. You can change the orientation check between runs
+without changing the stored image settings.
+
+With the check on, each PDF page records the original file's `source_sha256`,
+the one-based `pdf_page` and the clockwise turn in degrees
+(`rotation_clockwise`) under `image_provenance` in `units.provenance`. The
+same object records the policy version, screen result, model answer and suggested turn.
+An unresolved page keeps its original image and carries
+`orientation_review: true`. The transcription unit counts the tokens of the
+orientation question. Its attempts appear under `orientation` in `page_attempts`.
 
 ## Schemas
 
@@ -803,6 +834,101 @@ selection that is malformed or matches nothing, or a database the store refuses,
 130 when interrupted. With `--json`, stdout carries one summary line with
 `database`, `selected`, `dropped` (names), `refused` (`doc_id`, `name`,
 `reason`), `deleted_files`, `kept_files` (`path`, `reason`) and `warnings`.
+
+## Redoing Pages
+
+Use `run --redo` to make a candidate for each page selected by `--pages`.
+The original stays in place until you accept a candidate. Choose one of the
+two commands below, then compare the versions before accepting any changes.
+
+```bash
+# (a) summarize pages 68 and 104 again from their stored transcription
+autoexcerpter run --input book.pdf --output excerpts --redo summary --pages 68,104
+# (b) read the two pages again from the PDF, then summarize them
+autoexcerpter run --input book.pdf --output excerpts --redo page --pages 68,104
+
+autoexcerpter candidates --input excerpts --files book.pdf --json   # compare
+autoexcerpter candidates --input excerpts --files book.pdf --pages 68,104 --accept
+```
+
+Write a single page as `68-68`. A bare number means the first N pages in `--pages`,
+so both commands refuse it with exit code 2.
+
+`run --redo` uses the models, schemas, context and access of any other run and
+writes no file. Its attempts join the provider responses in the store. It
+excludes `--force`, `--retranscribe`, `--batch` and `--no-summarize`. A page has
+at most one open candidate, and a redo passes over a page that has one, so the
+same command also completes an interrupted redo. A page whose reading or summary
+fails gets no candidate, and the run exits 1. An item is refused in three cases:
+
+- The SHA-256 of its input differs from the stored one.
+- A named page has no stored transcription or summary to start from. A run without
+  `--redo` makes what is missing.
+- Its other pages were made under another schema ([Schemas](#schemas)).
+
+`--redo page` reads the page under the document's stored `--dpi`, `--image-format`,
+`--jpeg-quality` and grayscale values, unless the run or the settings set others.
+When the result still differs from the stored image settings, which an earlier
+version may have recorded, the plan names the differing keys in a warning. The
+candidate keeps its own settings record, and the document keeps its record for
+the other pages.
+
+`candidates` works on one store and calls no model. Without an action it lists
+the candidates; with `--json`, each entry holds the `stored` and the `candidate`
+version of the page. An action applies to each named page on its own, all pages of
+a document in one transaction:
+
+- `--accept` puts the open candidates in place of the stored pages. A page is
+  refused when it changed after its candidate was made, or when the input file is
+  missing or no longer has the stored hash.
+- `--reject` closes the open candidates. The stored pages stay.
+- `--restore` puts back the page that the last acceptance replaced, with every
+  value it had, and is refused when the page changed since. A page accepted twice
+  goes back one step at a time.
+
+A named page without a candidate is refused, while an open range such as `1-` takes
+the pages that have one.
+
+In the store, accepting and restoring change the unit and summary rows of the named
+pages, which carry the model, run and token usage that made them, as well as the
+document's `updated_at` and last run and the records of its rendered files. In the
+citation index they change the rows whose citation or page list is affected, and a
+row added or removed moves the positions after it. A citation new to the document
+has no OpenAlex metadata, because no lookup is made. A row that no longer matches
+the old summaries stays as it is, with a warning.
+
+The files are written again in the formats they were rendered in. The named pages
+and the time in the header change. So can the parts of the summary that are derived
+from all pages: the document structure, page numbers inferred from neighboring pages
+and the References section.
+
+The candidates and the replaced versions stay in the table `page_candidates`,
+which the first redo adds to a store; `drop` deletes them with their document.
+
+| Flag | Description | Default | In `defaults:` |
+| --- | --- | --- | --- |
+| `--input PATH` | output folder holding autoexcerpter.sqlite, or the database itself | | no |
+| `--select EXPR` | select stored documents by number (1,3), range (1-5) or name search | | no |
+| `--files LIST` | comma-separated document names or input file names | | no |
+| `--all` | take every stored document | | no |
+| `--pages RANGE` | pages of the selected documents: 3-7, 3-, -7, 68-68 or 1,3,5-8 | | no |
+| `--accept` | put the open candidates in place of the stored pages | | no |
+| `--reject` | close the open candidates; the stored pages stay | | no |
+| `--restore` | put back the pages that the last acceptance replaced | | no |
+| `--force` | also replace rendered files that were changed outside the tool | | no |
+| `--settings FILE` | alternate settings file | config/settings.yaml | no |
+| `--dry-run` | report what the action would do; change nothing | | no |
+| `--json` | print one JSON summary line on stdout | | no |
+
+Exit codes: 0 when the candidates were listed or every named page was changed, 1
+when a page was refused, another run holds a document or a file could not be
+replaced, 2 for a usage error, no store at `PATH`, a selection that is malformed or
+matches nothing, or a database the store refuses, 130 when interrupted. With
+`--json`, stdout carries one summary line with `action`, `database`, `candidates`,
+`refused` (`document`, `page`, `reason`), the files `written`, `kept` (changed
+outside the tool) and `stale` (could not be replaced), and `warnings`. The line of
+a `run --redo` adds `candidates`, the pages of each item (`name`, `pages`) that
+got one.
 
 ## Batch Processing
 
@@ -1055,10 +1181,11 @@ Installation and defers to this README and `--help` for flags and behavior.
 
 ```text
 autoexcerpter/
-  __main__.py   entry point: dispatch run, batch, render, drop or ui
+  __main__.py   entry point: dispatch run, batch, render, candidates, drop or ui
   spec.py       RunSpec dataclasses and the option table (OPTIONS)
   settings.py   typed settings: machine values and the defaults block
   run.py        core: discover, plan, run
+  review.py     accept, reject and restore page candidates
   events.py     run events: item started, page done, waiting, warning, item finished
   constants.py  named constants, such as the typography of the Word file
   state.py      atomic JSON writer of the state directory
@@ -1071,8 +1198,9 @@ autoexcerpter/
                 batch backends among them
   llm/          client factory, model calls with attempt capture, capabilities
   imaging/      page payload sources and the resolved image settings
-  output/       the store's tables, views and resume, the renderers, item paths, drop
-  pipeline/     item processing, pages, units, context
+  output/       the store's tables, views and resume, the renderers, item paths,
+                drop, page candidates
+  pipeline/     item processing, pages, units, redo, context
   rendering/    transcription, Markdown, DOCX, equations, citations/
   resources/    prompts, the transcription and summary schemas, the settings example
 ```

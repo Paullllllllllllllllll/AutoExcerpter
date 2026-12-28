@@ -2,7 +2,7 @@
 name: autoexcerpter
 description: >-
   AutoExcerpter: use when the user wants a paper, book or scan transcribed and
-  summarized page by page (an excerpt), resumes, batch-checks or inspects an
+  summarized page by page (an excerpt), resumes, batch-checks, repairs or inspects an
   AutoExcerpter run, or reads its outputs (_transcription.md, _summary.md,
   autoexcerpter.sqlite).
 ---
@@ -14,10 +14,11 @@ the context files it names live in that clone. Pass absolute paths, since `uv
 --directory` moves the working directory into the clone:
 
 ```bash
-uv --directory <clone> run autoexcerpter <run | batch check | batch cancel | render | drop> ...
+uv --directory <clone> run autoexcerpter <command> ...
 ```
 
-`<subcommand> --help` is authoritative for flags, defaults and exit codes;
+The commands are `run`, `batch check`, `batch cancel`, `render`, `candidates` and
+`drop`. `<command> --help` is authoritative for flags, defaults and exit codes;
 `README.md` for behavior, the `--json` line and the store.
 
 ## Running a job
@@ -99,6 +100,33 @@ A rerun resumes by default and redoes only what is missing, failed or stale; a
 - Pages failed with `error_type` `content_filter` or `refusal`: rerun the item with
   a transcription model of another provider (`--transcription-model`). The model
   switch resumes, so only the failed pages are sent.
+
+## Repairing single pages
+
+Redo only the faulty pages of a document with summaries (README, Redoing Pages).
+`--force` replaces the good pages too. Page redo refuses documents made with
+`--no-summarize`.
+
+Set `images.check_orientation: true` to check for sideways PDF tables. Direct
+runs ask the transcription model about likely cases. Batch runs only flag them.
+Inspect `orientation_review` in the page's `image_provenance` and check cropped
+spreads against the scan. Use the original input and output folder for repairs.
+
+1. **Redo.** For a sideways table on page 68, use
+   `run --input X.pdf --output FOLDER --redo page --pages 68-68 --json`.
+   To keep the transcription and redo only the summary, use `--redo summary`.
+   A bare `68` means the first 68 pages in a normal run and is refused here.
+   Check for exit code 0 and the page in `candidates`. A rerun skips pages
+   that already have an open candidate.
+2. **Compare.** `candidates --input FOLDER --files X.pdf --json` gives the `stored`
+   and the `candidate` version of each page. Check a new reading against the page
+   image and a new summary against its transcription.
+3. **Decide.** `candidates --input FOLDER --files X.pdf --pages 68-68 --accept --json`
+   applies the change and writes the files again. Use `--reject` to close the
+   candidate so another redo can make a new one. Check that `refused`, `stale`
+   and `kept` are empty. A kept file contains manual edits and still shows the
+   old version unless `--force` replaces it.
+4. **Undo.** `--pages 68-68 --restore` puts the replaced page back.
 
 ## Store and outputs
 

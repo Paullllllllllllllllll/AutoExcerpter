@@ -368,19 +368,21 @@ def open_store(
     *,
     clock: Callable[[], float] = time.time,
     writer: WriterOptions | None = None,
+    extra: Sequence[Component] = (),
 ) -> Store:
     """Return the store of output folder *root*, not yet opened.
 
     ``async with open_store(root) as store`` opens its writer, creating the
     database when missing. A database the store refuses raises its
-    :class:`~autoexcerpter.common.store.StoreError` here.
+    :class:`~autoexcerpter.common.store.StoreError` here. *extra* names further
+    schema components, whose tables the opening creates when missing.
     """
     _schema(root)
     return Store(
         database_path(root),
         TOOL,
         tool_version=tool_version(),
-        components=_COMPONENTS,
+        components=(*_COMPONENTS, *extra),
         clock=clock,
         writer=writer,
     )
@@ -823,6 +825,7 @@ class ItemState(StrEnum):
     UNSTORED = "unstored"
     BLOCKED = "blocked"
     REFUSED = "refused"
+    REDO = "redo"
 
 
 class InputMismatchError(ValueError):
@@ -1140,6 +1143,8 @@ def changed_schema(
     schemas: Mapping[str, Mapping[int, str]],
     current: Mapping[str, str | None],
     writes: Mapping[str, Iterable[int]],
+    *,
+    independent: bool = False,
 ) -> str | None:
     """Return the unit kind whose schemas a run would mix, else None.
 
@@ -1147,7 +1152,8 @@ def changed_schema(
     of it that the run leaves in place has a recorded hash (*schemas*, see
     :func:`unit_schemas`) other than the run's (*current*). A kind the run
     sends without a schema (*current* None or absent) and a done unit of
-    unknown schema never mix.
+    unknown schema never mix. With *independent* decisions, any one of
+    several proposed pages can be accepted while all the others stay.
     """
     for kind in UNIT_KINDS:
         sha = current.get(kind)
@@ -1158,7 +1164,7 @@ def changed_schema(
         for idx, (status, _stale) in units.get(kind, {}).items():
             if (
                 status == "done"
-                and idx not in written
+                and (idx not in written or (independent and len(written) > 1))
                 and recorded.get(idx, sha) != sha
             ):
                 return kind
@@ -1430,6 +1436,26 @@ class FolderState:
         """Return what resume needs of document *name*; None when it is unknown."""
         stored = self._document(name)
         return stored.resume if stored is not None else None
+
+    def doc_id(self, name: str) -> int | None:
+        """Return the id of document *name*; None when it is unknown."""
+        stored = self._document(name)
+        return stored.resume.doc_id if stored is not None else None
+
+    def input_sha256(self, name: str) -> str | None:
+        """Return the input hash recorded for document *name*, if any."""
+        stored = self._document(name)
+        return stored.details.input_sha256 if stored is not None else None
+
+    def units(self, name: str) -> Mapping[str, Mapping[int, tuple[str, int]]]:
+        """Return the ``(status, stale)`` of each unit, by unit kind and page."""
+        stored = self._document(name)
+        return stored.details.units if stored is not None else {}
+
+    def schemas(self, name: str) -> Mapping[str, Mapping[int, str]]:
+        """Return the known schema hashes of *name* (:func:`unit_schemas`)."""
+        stored = self._document(name)
+        return stored.details.schemas if stored is not None else {}
 
     def transcribed(self, name: str) -> frozenset[int]:
         """Return the indices of the done transcription units of *name*."""

@@ -15,7 +15,8 @@ tests/
 │                          # and the package structure
 ├── imaging/               # page sources, rendering, image settings and presets
 ├── llm/                   # clients, options, capabilities, schemas, attempts
-├── output/                # item paths, the store, resume, render and drop
+├── output/                # item paths, the store, resume, render, drop and
+│                          # page candidates
 ├── pipeline/              # item processing, pages, discovery, context, cleaning
 ├── rendering/             # transcription, Markdown, DOCX, equations, page
 │                          # numbers, citations and OpenAlex

@@ -422,7 +422,8 @@ ROWS = [
 
 
 def test_every_option_has_a_row() -> None:
-    assert {row.option for row in ROWS} == set(OPTIONS.names)
+    # --redo is invalid without --pages: COMMAND_LINES covers it.
+    assert {row.option for row in ROWS} == set(OPTIONS.names) - {"redo"}
 
 
 @pytest.mark.parametrize("option", OPTIONS.names)
@@ -467,6 +468,10 @@ def test_the_settings_option_sets_the_settings_path() -> None:
 
 COMMAND_LINES: list[tuple[str, dict[str, Any]]] = [
     ("--input in.pdf", {}),
+    (
+        "--input in.pdf --redo summary --pages 68,104",
+        {"input.pages": "68,104", "run.redo": "summary"},
+    ),
     (
         "--input scans --all --model gpt-5.6-terra --summary-model claude-sonnet-5 "
         "--formats summary-md --context Wages --dry-run --json",

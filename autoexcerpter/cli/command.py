@@ -90,7 +90,7 @@ def plan_fields(run_plan: core.RunPlan) -> dict[str, Any]:
     reused pages; ``skipped`` names the items left alone (complete, unstored
     and blocked); ``unstored``, ``blocked`` and ``refused`` list those items
     with the reason. ``spec`` holds the effective value and source of every
-    run option.
+    run option. An item of a ``--redo`` run also lists its ``redo_pages``.
     """
     return {
         "to_process": [
@@ -98,6 +98,11 @@ def plan_fields(run_plan: core.RunPlan) -> dict[str, Any]:
                 "name": item.name,
                 "state": item.state,
                 "completed_pages": item.completed_pages,
+                **(
+                    {}
+                    if item.redo is None
+                    else {"redo_pages": [idx + 1 for idx in item.redo.pages]}
+                ),
             }
             for item in run_plan.to_process
         ],
@@ -310,26 +315,41 @@ def _execute(
         return exc.exit_code
     if progress is not None:
         progress.run_finished()
+    _report_result(run_plan, result, reporter, emitter)
+    return result.exit_code
+
+
+def _report_result(
+    run_plan: core.RunPlan,
+    result: core.RunResult,
+    reporter: StderrReporter,
+    emitter: SummaryEmitter,
+) -> None:
+    """Write the end of a run to stderr and its JSON summary line."""
     reporter.completion(result)
-    reporter.incomplete(result)
+    fields = summary_fields(
+        total=len(result.items),
+        complete=result.complete,
+        failed=result.failed,
+        skipped=len(result.skipped),
+        blocked=len(result.blocked),
+        submitted=result.submitted,
+        outputs=result.outputs,
+        usage=result.usage,
+        stopped=result.stopped,
+    )
+    if run_plan.spec.run.redo is None:
+        reporter.incomplete(result)
+    else:
+        reporter.candidates(result)
+        fields["candidates"] = [
+            {"name": item.name, "pages": list(item.candidates)} for item in result.items
+        ]
     reporter.held(result)
     stop_message = result.stop_message()
     if stop_message is not None:
         reporter.error(stop_message)
-    emitter.emit(
-        summary_fields(
-            total=len(result.items),
-            complete=result.complete,
-            failed=result.failed,
-            skipped=len(result.skipped),
-            blocked=len(result.blocked),
-            submitted=result.submitted,
-            outputs=result.outputs,
-            usage=result.usage,
-            stopped=result.stopped,
-        )
-    )
-    return result.exit_code
+    emitter.emit(fields)
 
 
 def execute(args: argparse.Namespace) -> int:

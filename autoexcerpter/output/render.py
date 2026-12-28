@@ -77,6 +77,7 @@ __all__ = [
     "preview_database",
     "render_database",
     "render_item",
+    "render_leased",
     "render_summary_docx",
     "render_summary_md",
     "render_transcription",
@@ -490,16 +491,43 @@ def preview_database(
         ]
 
 
+async def render_leased(
+    store: Store,
+    lease: Lease,
+    document: DocumentRow,
+    formats: Sequence[str] | None = None,
+    *,
+    force: bool = False,
+) -> DocumentRender:
+    """Render the leased *document* in *formats*, by default the registered ones.
+
+    A lost lease or an unreadable store is reported as ``skipped``.
+    """
+    result = DocumentRender(store.path, document.name)
+    try:
+        report = await store.render(
+            lease, _targets(store, document, formats), force=force
+        )
+    except (LeaseLostError, OSError, sqlite3.Error) as exc:
+        result.skipped = f"not rendered: {exc}"
+        return result
+    result.written = report.written
+    result.unchanged = report.unchanged
+    result.kept = report.kept
+    result.stale = report.stale
+    result.warnings = report.warnings
+    return result
+
+
 async def _render_document(
     store: Store,
     document: DocumentRow,
     formats: Sequence[str] | None,
     force: bool,
 ) -> DocumentRender:
-    result = DocumentRender(store.path, document.name)
-    targets = _targets(store, document, formats)
     lease = await store.acquire(document.doc_id)
     if lease is None:
+        result = DocumentRender(store.path, document.name)
         result.skipped = "another run holds its lease"
         await store.add_note(
             f"render skipped '{document.name}': another run holds its lease",
@@ -507,19 +535,10 @@ async def _render_document(
         )
         return result
     try:
-        report = await store.render(lease, targets, force=force)
-    except (LeaseLostError, OSError, sqlite3.Error) as exc:
-        result.skipped = f"not rendered: {exc}"
-        return result
+        return await render_leased(store, lease, document, formats, force=force)
     finally:
         with contextlib.suppress(sqlite3.Error):
             await store.release(lease)
-    result.written = report.written
-    result.unchanged = report.unchanged
-    result.kept = report.kept
-    result.stale = report.stale
-    result.warnings = report.warnings
-    return result
 
 
 async def render_database(

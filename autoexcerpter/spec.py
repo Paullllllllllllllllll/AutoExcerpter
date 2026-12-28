@@ -77,6 +77,7 @@ from autoexcerpter.providers import (
 __all__ = [
     "BATCH_CANCEL_OPTIONS",
     "BATCH_CHECK_OPTIONS",
+    "CANDIDATES_OPTIONS",
     "CONTEXT_AUTO",
     "CONTEXT_NONE",
     "DEFAULT_FORMATS",
@@ -93,6 +94,7 @@ __all__ = [
     "RENDER_FORMATS",
     "RENDER_OPTIONS",
     "PROVIDERS",
+    "REDO_KINDS",
     "REASONING_EFFORTS",
     "RESPONSE_FORMATS",
     "SERVICE_TIERS",
@@ -101,6 +103,7 @@ __all__ = [
     "VERBOSITIES",
     "BatchCancelSpec",
     "BatchCheckSpec",
+    "CandidatesSpec",
     "CitationSpec",
     "CommandSpec",
     "Dpi",
@@ -122,6 +125,7 @@ __all__ = [
     "recommended_images",
     "resolve_batch_cancel",
     "resolve_batch_check",
+    "resolve_candidates",
     "resolve_drop",
     "resolve_render",
     "resolve_spec",
@@ -139,12 +143,14 @@ SUMMARY_FORMATS = ("summary-md", "summary-docx")
 DEFAULT_FORMATS = ("transcription-md", *SUMMARY_FORMATS)
 TRANSCRIPTION_PREFIX = "transcription-"
 PHASES = ("transcription", "summary")
+REDO_KINDS = ("summary", "page")
+"""What ``--redo`` makes again: the summary alone, or the reading as well."""
 
 EXTENSION_COMMANDS: frozenset[tuple[str, ...]] = frozenset(
     {("run",), ("batch", "check"), ("batch", "cancel"), ("ui",)}
 )
 """The commands that call providers and so take the extension's arguments
-(``ext.register_args``); ``render`` and ``drop`` do not."""
+(``ext.register_args``); ``render``, ``candidates`` and ``drop`` do not."""
 
 DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_REASONING_EFFORT = "xhigh"
@@ -360,7 +366,8 @@ class RunControl:
     ``batch`` submits the model calls to the providers' batch APIs instead
     of calling the models directly. ``concurrency`` bounds the requests in
     flight over the whole run; ``open_items`` is the number of items that
-    share them at once.
+    share them at once. ``redo`` (:data:`REDO_KINDS`) makes candidates for the
+    selected pages of stored items instead of processing the items.
     """
 
     force: bool
@@ -370,6 +377,7 @@ class RunControl:
     json: bool
     batch: bool = False
     open_items: int = 1
+    redo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -678,6 +686,20 @@ def _build_table() -> OptionTable:
             target="run.retranscribe",
             settable=False,
         ),
+        Option(
+            "redo",
+            "--redo",
+            (
+                "make the --pages of stored items again as candidates beside the "
+                "stored pages: summary (from the stored transcription) or page "
+                "(read the page again, then summarize it); the candidates command "
+                "accepts them"
+            ),
+            group="run",
+            choices=REDO_KINDS,
+            target="run.redo",
+            settable=False,
+        ),
         concurrency_option(DEFAULT_CONCURRENCY),
         Option(
             "open_items",
@@ -845,6 +867,131 @@ def resolve_drop(flags: Mapping[str, Any]) -> DropSpec:
     if sum((spec.select is not None, bool(spec.files), spec.all)) != 1:
         raise SpecError("give exactly one of --select, --files and --all")
     return spec
+
+
+CANDIDATES_OPTIONS = OptionTable(
+    [
+        *(DROP_OPTIONS[name] for name in ("input", "select", "files")),
+        Option(
+            "all",
+            "--all",
+            "take every stored document",
+            group="input",
+            kind=Kind.FLAG,
+            default=False,
+            exclusive="selection",
+            target="all",
+            settable=False,
+        ),
+        Option(
+            "pages",
+            "--pages",
+            "pages of the selected documents: 3-7, 3-, -7, 68-68 or 1,3,5-8",
+            group="input",
+            type=_pages,
+            metavar="RANGE",
+            target="pages",
+            settable=False,
+        ),
+        *(
+            Option(
+                name,
+                f"--{name}",
+                text,
+                group="action",
+                kind=Kind.FLAG,
+                default=False,
+                exclusive="action",
+                target=name,
+                settable=False,
+            )
+            for name, text in (
+                ("accept", "put the open candidates in place of the stored pages"),
+                ("reject", "close the open candidates; the stored pages stay"),
+                ("restore", "put back the pages that the last acceptance replaced"),
+            )
+        ),
+        Option(
+            "force",
+            "--force",
+            "also replace rendered files that were changed outside the tool",
+            group="run",
+            kind=Kind.FLAG,
+            default=False,
+            target="force",
+            settable=False,
+        ),
+        settings_option(target="settings"),
+        dry_run_option("dry_run", "report what the action would do; change nothing"),
+        json_option("json"),
+    ],
+    group_titles={"input": "input", "action": "action", "run": "run control"},
+)
+
+
+@dataclass(frozen=True)
+class CandidatesSpec:
+    """The options of ``candidates``: the store, the pages and one action.
+
+    Without an action the command lists the candidates.
+    """
+
+    input: Path
+    select: str | None = None
+    files: tuple[str, ...] = ()
+    all: bool = False
+    pages: str | None = None
+    accept: bool = False
+    reject: bool = False
+    restore: bool = False
+    force: bool = False
+    settings: Path | None = None
+    dry_run: bool = False
+    json: bool = False
+
+    @property
+    def action(self) -> str | None:
+        """The action given: accept, reject or restore; None lists."""
+        actions = ("accept", "reject", "restore")
+        return next((name for name in actions if getattr(self, name)), None)
+
+
+def resolve_candidates(flags: Mapping[str, Any]) -> CandidatesSpec:
+    """Resolve candidates options; no option takes a settings default.
+
+    Raises:
+        SpecError: An unknown option, no input path, not exactly one of
+            ``--select``, ``--files`` and ``--all``, more than one action, an
+            action without ``--pages``, or a bare number as ``--pages``.
+    """
+    unknown = set(flags) - set(CANDIDATES_OPTIONS.names)
+    if unknown:
+        raise SpecError(f"unknown options: {', '.join(sorted(unknown))}")
+    values, _ = CANDIDATES_OPTIONS.by_targets(CANDIDATES_OPTIONS.resolve(flags, None))
+    if values["input"] is None:
+        raise SpecError("an input path is required (--input PATH)")
+    spec = CandidatesSpec(**values)
+    if sum((spec.select is not None, bool(spec.files), spec.all)) != 1:
+        raise SpecError("give exactly one of --select, --files and --all")
+    if spec.accept + spec.reject + spec.restore > 1:
+        raise SpecError("give at most one of --accept, --reject and --restore")
+    if spec.action and spec.pages is None:
+        raise SpecError(f"--{spec.action} needs --pages")
+    _check_exact_pages(spec.pages)
+    return spec
+
+
+def _check_exact_pages(pages: str | None) -> None:
+    """Refuse a bare number, which ``run --pages`` reads as the first N pages.
+
+    Raises:
+        SpecError: *pages* is a number alone.
+    """
+    if pages is not None and pages.isdigit():
+        raise SpecError(
+            f"--pages {pages} would mean the first {pages} page(s); write "
+            f"{pages}-{pages} for page {pages} or first:{pages} for the first ones"
+        )
 
 
 _BATCH_TITLES = {"batch": "batches", "run": "run control"}
@@ -1144,8 +1291,9 @@ def resolve_spec(
 
     Raises:
         SpecError: No input path, a custom provider without an endpoint, a
-            model prefix that contradicts the provider, or two transcription
-            formats.
+            model prefix that contradicts the provider, two transcription
+            formats, or ``--redo`` without ``--pages`` or with an option it
+            excludes.
     """
     unknown = set(flags) - set(OPTIONS.names)
     if unknown:
@@ -1171,7 +1319,30 @@ def resolve_spec(
         images=ImageSpec(**_part(values, "images")),
         run=RunControl(**_part(values, "run")),
     )
+    _check_redo(spec)
     return Resolution(spec, sources)
+
+
+def _check_redo(spec: RunSpec) -> None:
+    """Refuse the options that ``--redo`` cannot serve.
+
+    Raises:
+        SpecError: ``--redo`` without exact pages or with an excluded option.
+    """
+    if spec.run.redo is None:
+        return
+    if spec.input.pages is None:
+        raise SpecError("--redo needs --pages")
+    _check_exact_pages(spec.input.pages)
+    excluded = {
+        "--force": spec.run.force,
+        "--retranscribe": spec.run.retranscribe,
+        "--batch": spec.run.batch,
+        "--no-summarize": not spec.summary.enabled,
+    }
+    given = [flag for flag, value in excluded.items() if value]
+    if given:
+        raise SpecError(f"--redo excludes {', '.join(given)}")
 
 
 def _part(values: Mapping[str, Any], name: str) -> dict[str, Any]:

@@ -11,6 +11,7 @@ from autoexcerpter.common.options import Kind, Option, OptionTable
 from autoexcerpter.spec import (
     BATCH_CANCEL_OPTIONS,
     BATCH_CHECK_OPTIONS,
+    CANDIDATES_OPTIONS,
     DROP_OPTIONS,
     OPTIONS,
     PHASES,
@@ -189,18 +190,25 @@ def test_readme_batch_tables_match_their_option_tables() -> None:
         assert list(seen) == [option.flag for option in table]
 
 
-def test_readme_drop_table_matches_its_option_table() -> None:
+@pytest.mark.parametrize(
+    ("section", "options"),
+    [("## Store", DROP_OPTIONS), ("## Redoing Pages", CANDIDATES_OPTIONS)],
+    ids=["drop", "candidates"],
+)
+def test_readme_store_command_tables_match_their_option_tables(
+    section: str, options: OptionTable
+) -> None:
     (table,) = [
         table
-        for table in _tables(_section(_readme(), "## Store"))
+        for table in _tables(_section(_readme(), section))
         if table[0] == FLAG_HEADER
     ]
     problems: list[str] = []
     seen: Counter[str] = Counter()
     for row in table[1:]:
-        _check_flag_row(row, DROP_OPTIONS, seen, problems)
+        _check_flag_row(row, options, seen, problems)
     assert problems == []
-    assert list(seen) == [option.flag for option in DROP_OPTIONS]
+    assert list(seen) == [option.flag for option in options]
 
 
 def test_default_text_is_what_help_prints() -> None:

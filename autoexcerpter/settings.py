@@ -37,7 +37,6 @@ from autoexcerpter.common.settings_schema import (
     DEFAULT_API_KEYS,
     BlockParser,
     Endpoint,
-    Images,
     PromptCaching,
     Reader,
     Timeouts,
@@ -159,6 +158,21 @@ class Concurrency(schema.Concurrency):
 _CONCURRENCY_KEYS: tuple[tuple[str, ValueKind], ...] = (
     ("delay_between_tasks", "number"),
 )
+
+
+@dataclass(frozen=True)
+class Images(schema.Images):
+    """Image limits and the optional PDF orientation check."""
+
+    check_orientation: bool = False
+
+
+def _images(reader: Reader, raw: Any) -> Images:
+    section = dict(reader.section(raw, "images"))
+    enabled = reader.flag(section, "check_orientation", False, "images.")
+    section.pop("check_orientation", None)
+    limits = read_images(reader, section)
+    return Images(limits.original_max_side_px, enabled)
 
 
 @dataclass(frozen=True)
@@ -289,7 +303,7 @@ class Settings:
             state_dir=state_dir,
             logs_dir=read_logs_dir(reader, data),
             openalex=_openalex(reader, data.get("openalex")),
-            images=read_images(reader, data.get("images")),
+            images=_images(reader, data.get("images")),
             prompt_caching=read_prompt_caching(
                 reader, data.get("prompt_caching"), PromptCaching()
             ),

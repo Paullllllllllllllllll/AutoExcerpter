@@ -1,0 +1,51 @@
+usage: autoexcerpter candidates --input PATH (--select EXPR | --files LIST | --all) [--pages RANGE] [--accept | --reject | --restore] [options]
+
+List the page candidates that run --redo stored beside the pages of stored documents, put them in
+place of those pages, close them, or put the old pages back, without model calls.
+
+options:
+  -h, --help       show this help message and exit
+
+input:
+  --input PATH     output folder holding autoexcerpter.sqlite, or the database itself
+  --select EXPR    select stored documents by number (1,3), range (1-5) or name search
+  --files LIST     comma-separated document names or input file names
+  --all            take every stored document
+  --pages RANGE    pages of the selected documents: 3-7, 3-, -7, 68-68 or 1,3,5-8
+
+action:
+  --accept         put the open candidates in place of the stored pages
+  --reject         close the open candidates; the stored pages stay
+  --restore        put back the pages that the last acceptance replaced
+
+run control:
+  --force          also replace rendered files that were changed outside the tool
+  --settings FILE  alternate settings file; default: config/settings.yaml
+  --dry-run        report what the action would do; change nothing
+  --json           print one JSON summary line on stdout
+
+Without an action the command lists the candidates; with --json the line holds the stored and the
+new version of each page. An action applies to every named page on its own: one page can be
+refused while the others change. --accept is refused when the stored page changed since or the
+input file no longer has the stored hash, --restore when the page changed after its acceptance.
+Both write the document's files again; a file changed outside the tool is left as it is unless
+--force.
+
+Exit codes:
+  0    the candidates were listed, or every named page was changed
+  1    a page was refused, another run holds a document, or a file could not
+       be replaced
+  2    usage error, no store at the input, a selection that is malformed or
+       matches nothing, or a database the store refuses
+  130  interrupted (Ctrl+C or Ctrl+Break)
+
+With --json, stdout carries exactly one JSON summary line on every exit.
+
+Examples:
+  Read the candidates of one document:
+    autoexcerpter candidates --input excerpts --files book.pdf --json
+  Accept two pages and reject a third:
+    autoexcerpter candidates --input excerpts --files book.pdf
+      --pages 68,104 --accept
+    autoexcerpter candidates --input excerpts --files book.pdf
+      --pages 120-120 --reject

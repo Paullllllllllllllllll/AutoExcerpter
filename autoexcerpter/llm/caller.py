@@ -13,7 +13,7 @@ recovered usage is summed per role in :attr:`CallEnv.usage` and in every open
 With a recorder installed (:func:`~autoexcerpter.common.capture.use_recorder`),
 each HTTP attempt runs in its own capture scope, and its
 :class:`~autoexcerpter.common.capture.AttemptRecord`, named by the caller's
-role (``transcription`` or ``summary``), is stored through the recorder
+role (``orientation``, ``transcription`` or ``summary``), is stored through the recorder
 before the call returns, raises or retries.
 """
 
@@ -167,7 +167,7 @@ class CallEnv:
 
 
 class ModelCaller:
-    """Send the requests of one role (transcription or summary) of a run.
+    """Send the requests of one role of a run.
 
     The chat model is built once, here, through an attempt that is not
     entered; an attempt whose identity names another key variable gets a

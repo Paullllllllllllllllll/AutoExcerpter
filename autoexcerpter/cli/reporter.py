@@ -103,10 +103,11 @@ class StderrReporter:
     def dry_run(self, run_plan: RunPlan) -> None:
         """Write one line per planned and per skipped item."""
         for item in run_plan.to_process:
-            _write(
-                f"DRY-RUN: {item.name} -> {item.state} "
-                f"({item.completed_pages} completed page(s))"
-            )
+            detail = f"{item.completed_pages} completed page(s)"
+            if item.redo is not None:
+                pages = ",".join(str(idx + 1) for idx in item.redo.pages)
+                detail = f"pages {pages}"
+            _write(f"DRY-RUN: {item.name} -> {item.state} ({detail})")
         for item in run_plan.skipped:
             _write(f"DRY-RUN: {item.name} -> already complete (skip)")
         for item in (*run_plan.unstored, *run_plan.blocked):
@@ -205,6 +206,18 @@ class StderrReporter:
         )
         for line in lines:
             _write(f"[WARN] {line}")
+
+    def candidates(self, result: RunResult) -> None:
+        """Name the pages of which a ``--redo`` run stored a candidate."""
+        for item in result.items:
+            if item.candidates:
+                pages = ",".join(str(page) for page in item.candidates)
+                _write(f"  candidates of {item.name}: pages {pages}")
+            if not item.success and item.stopped is None:
+                self.warning(
+                    f"'{item.name}': not every page got a candidate; run the "
+                    "command again for the missing ones."
+                )
 
     def held(self, result: RunResult) -> None:
         """Name each blocked item with its reason, a lease with its expiry.

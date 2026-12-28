@@ -15,6 +15,7 @@ from autoexcerpter.common.options import HelpFormatter, OptionTable
 from autoexcerpter.spec import (
     BATCH_CANCEL_OPTIONS,
     BATCH_CHECK_OPTIONS,
+    CANDIDATES_OPTIONS,
     DROP_OPTIONS,
     OPTIONS,
     RENDER_OPTIONS,
@@ -23,6 +24,7 @@ from autoexcerpter.spec import (
 __all__ = [
     "BATCH_CANCEL_DESCRIPTION",
     "BATCH_CHECK_DESCRIPTION",
+    "CANDIDATES_DESCRIPTION",
     "DROP_DESCRIPTION",
     "RENDER_DESCRIPTION",
     "RUN_DESCRIPTION",
@@ -31,6 +33,7 @@ __all__ = [
     "Parser",
     "UsageError",
     "add_batch_command",
+    "add_candidates_command",
     "add_drop_command",
     "add_render_command",
     "add_run_arguments",
@@ -81,6 +84,8 @@ Examples:
       --summary-model claude-sonnet-5
   Plan a folder run without API calls and print the plan as JSON:
     autoexcerpter run --input scans --all --dry-run --json
+  Summarize pages 68 and 104 of a stored PDF again, as candidates:
+    autoexcerpter run --input book.pdf --redo summary --pages 68,104
   Submit a folder to the batch APIs, then collect it later:
     autoexcerpter run --input scans --all --batch
     autoexcerpter batch check --input scans
@@ -169,6 +174,59 @@ def add_render_command(commands: Commands) -> argparse.ArgumentParser:
     )
     RENDER_OPTIONS.add_arguments(render)
     return render
+
+
+CANDIDATES_DESCRIPTION = (
+    "List the page candidates that run --redo stored beside the pages of "
+    "stored documents, put them in place of those pages, close them, or put "
+    "the old pages back, without model calls."
+)
+
+CANDIDATES_EPILOG = """\
+Without an action the command lists the candidates; with --json the line holds \
+the stored and the new version of each page. An action applies to every named \
+page on its own: one page can be refused while the others change. --accept is \
+refused when the stored page changed since or the input file no longer has the \
+stored hash, --restore when the page changed after its acceptance. Both write \
+the document's files again; a file changed outside the tool is left as it is \
+unless --force.
+
+Exit codes:
+  0    the candidates were listed, or every named page was changed
+  1    a page was refused, another run holds a document, or a file could not
+       be replaced
+  2    usage error, no store at the input, a selection that is malformed or
+       matches nothing, or a database the store refuses
+  130  interrupted (Ctrl+C or Ctrl+Break)
+
+With --json, stdout carries exactly one JSON summary line on every exit.
+
+Examples:
+  Read the candidates of one document:
+    autoexcerpter candidates --input excerpts --files book.pdf --json
+  Accept two pages and reject a third:
+    autoexcerpter candidates --input excerpts --files book.pdf
+      --pages 68,104 --accept
+    autoexcerpter candidates --input excerpts --files book.pdf
+      --pages 120-120 --reject
+"""
+
+
+def add_candidates_command(commands: Commands) -> argparse.ArgumentParser:
+    """Add the candidates subcommand."""
+    candidates: argparse.ArgumentParser = commands.add_parser(
+        "candidates",
+        help="list, accept, reject or restore redone pages",
+        description=CANDIDATES_DESCRIPTION,
+        epilog=CANDIDATES_EPILOG,
+        usage=(
+            "%(prog)s --input PATH (--select EXPR | --files LIST | --all) "
+            "[--pages RANGE] [--accept | --reject | --restore] [options]"
+        ),
+        formatter_class=HelpFormatter,
+    )
+    CANDIDATES_OPTIONS.add_arguments(candidates)
+    return candidates
 
 
 DROP_DESCRIPTION = (
@@ -325,6 +383,7 @@ SUBCOMMANDS: tuple[Callable[[Commands], argparse.ArgumentParser], ...] = (
     add_run_command,
     add_batch_command,
     add_render_command,
+    add_candidates_command,
     add_drop_command,
     add_ui_command,
 )

@@ -6,7 +6,7 @@ row in its own transaction, committed before the caller sends the next
 attempt: the body as it came over HTTP (``raw_kind`` ``http``), or the SDK
 object's dump (``sdk``) where no hook saw it. The store stamps the row with
 its run and tool; the record names the provider, model and role
-(``transcription`` or ``summary``), and the unit comes from
+(``orientation``, ``transcription`` or ``summary``), and the unit comes from
 :func:`~autoexcerpter.common.store.unit_context`.
 
 A pipeline installs one recorder per unit, so :meth:`AttemptRows.selected`
@@ -83,8 +83,13 @@ class AttemptRows:
         return response_id
 
     def selected(self) -> StoredAttempt | None:
-        """Return the last attempt without an error, else the last attempt."""
+        """Select the content response, even if only the orientation call succeeded."""
+        last = None
         for attempt in reversed(self.stored):
+            if attempt.record.role == "orientation":
+                continue
+            if last is None:
+                last = attempt
             if attempt.record.error is None:
                 return attempt
-        return self.stored[-1] if self.stored else None
+        return last

@@ -59,6 +59,7 @@ from autoexcerpter.output.store import (
 )
 from autoexcerpter.pipeline.job import ItemJob
 from autoexcerpter.pipeline.managers import ItemManagers, build_managers
+from autoexcerpter.pipeline.orientation import ask_orientation
 from autoexcerpter.pipeline.outputs import (
     OutputStatus,
     collect_citations,
@@ -116,7 +117,11 @@ class _StartGate:
 def open_source(item: ItemSpec, job: ItemJob) -> PayloadSource:
     """Open the lazy payload source of *item*; no page is rendered yet."""
     model = job.transcription
-    source_cls = PdfPayloadSource if item.kind == "pdf" else FolderPayloadSource
+    source_cls = (
+        functools.partial(PdfPayloadSource, check_orientation=job.check_orientation)
+        if item.kind == "pdf"
+        else FolderPayloadSource
+    )
     return source_cls(
         item.path,
         provider=model.provider,
@@ -376,6 +381,11 @@ class ItemProcessor:
             transcribe_manager=managers.transcription,
             summary_manager=managers.summary if job.summarize else None,
             transcription_provider=job.transcription.provider,
+            orientation=(
+                functools.partial(ask_orientation, env, job.transcription)
+                if job.check_orientation and env is not None
+                else None
+            ),
             pdf=item.kind == "pdf",
             stop=self.stop_signal,
         )

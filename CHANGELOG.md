@@ -1,5 +1,16 @@
 # Changelog
 
+- **v1.22.0** (28 December 2026) -- Redo selected pages without replacing the
+  rest of a document. `run --redo summary --pages LIST` uses the stored
+  transcription. `run --redo page --pages LIST` reads the input again before
+  summarizing. The first redo adds a `page_candidates` table to the store.
+  Use `candidates` to compare versions, accept or reject a candidate, or restore
+  a previous version. Acceptance updates the selected pages, affected citations
+  and rendered files. Set `images.check_orientation: true` to check for sideways
+  PDF tables. Direct runs ask the transcription model which way to turn likely
+  cases and count the question's tokens under `orientation`. Uncertain pages
+  keep their original image and carry a review flag. Batch runs only flag
+  suspected pages. The check is off by default.
 - **v1.21.1** (26 December 2026) -- Require LangChain Core 1.9.6 or later
   so new installations pull in a LangSmith release that uses meteorjson.
   The lockfile pins LangSmith 0.18.3 and drops orjson. The uv resolver

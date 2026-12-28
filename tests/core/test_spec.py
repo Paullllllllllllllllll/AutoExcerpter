@@ -43,6 +43,7 @@ from autoexcerpter.spec import (
     model_suggestions,
     parse,
     recommended_images,
+    resolve_candidates,
     resolve_spec,
     spec_from_effective,
     to_argv,
@@ -450,3 +451,58 @@ def test_files_select_items_by_exact_name() -> None:
     assert not spec.input.all
     with pytest.raises(SystemExit):
         parse(["--input", "scans", "--files", "a.pdf", "--all"])
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--redo", "page"], "--redo needs --pages"),
+        (["--redo", "page", "--pages", "68"], "write 68-68 for page 68"),
+        (["--redo", "page", "--pages", "1,2", "--force"], "excludes --force"),
+        (["--redo", "page", "--pages", "1,2", "--batch"], "excludes --batch"),
+        (
+            ["--redo", "summary", "--pages", "1,2", "--no-summarize"],
+            "excludes --no-summarize",
+        ),
+    ],
+)
+def test_redo_needs_exact_pages_and_excludes_other_modes(
+    argv: list[str], message: str
+) -> None:
+    with pytest.raises(SpecError, match=message):
+        parse(["--input", "x.pdf", *argv])
+
+
+def test_redo_survives_the_round_trip() -> None:
+    spec = parse(["--input", "x.pdf", "--redo", "summary", "--pages", "68-68"])
+    assert spec.run.redo == "summary"
+    assert parse(to_argv(spec)) == spec
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        ({"all": True}, "an input path is required"),
+        ({"input": Path("x")}, "exactly one of --select, --files and --all"),
+        ({"input": Path("x"), "all": True, "accept": True}, "--accept needs --pages"),
+        (
+            {"input": Path("x"), "all": True, "pages": "3", "reject": True},
+            "write 3-3 for page 3",
+        ),
+        (
+            {
+                "input": Path("x"),
+                "all": True,
+                "pages": "3,4",
+                "accept": True,
+                "restore": True,
+            },
+            "at most one of --accept, --reject and --restore",
+        ),
+    ],
+)
+def test_candidates_takes_one_selection_and_one_action(
+    flags: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(SpecError, match=message):
+        resolve_candidates(flags)

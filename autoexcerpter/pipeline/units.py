@@ -35,6 +35,7 @@ from autoexcerpter.llm import collect_usage
 from autoexcerpter.output.attempts import AttemptRows
 from autoexcerpter.output.store import (
     KIND_SUMMARY,
+    KIND_TRANSCRIPTION,
     CitationRow,
     SummaryRow,
     plan_pages,
@@ -157,6 +158,8 @@ class UnitCall:
         stamp = self.handle.stamp(self.kind)
         selected = recorder.selected()
         usage = self.usage.get(self.kind)
+        if self.kind == KIND_TRANSCRIPTION:
+            usage = usage + self.usage.get("orientation")
         return UnitResult(
             kind=self.kind,
             idx=self.idx,
