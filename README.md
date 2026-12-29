@@ -1,4 +1,4 @@
-# AutoExcerpter v1.22.1
+# AutoExcerpter v1.23.0
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -161,6 +161,7 @@ format. `--beside-input` overrides an `output` settings default.
 | Flag | Description | Default | In `defaults:` |
 | --- | --- | --- | --- |
 | `--summarize`, `--no-summarize` | summarize after transcribing | on | yes |
+| `--verify-summary`, `--no-verify-summary` | check summary bullets against the transcription in a second pass | off | yes |
 | `--context TEXT\|PATH\|auto\|none` | summary context: topics as text or a path to a text file (overrides sidecars), auto (the item's file or folder sidecar) or none (no context) | auto | yes |
 | `--fallback-context TEXT\|PATH\|none` | summary context for items without a sidecar under --context auto: topics as text, a path to a text file, or none | none | yes |
 
@@ -168,6 +169,38 @@ Sidecars are text files with one topic per line: `X_summary_context.txt` beside
 the input, else `F_summary_context.txt` beside the folder `F` that holds the
 input. A value that names an existing file is read as a file, any other value as
 context text.
+
+With the packaged summary schema, the prompt asks for the main claim, the
+results behind it and their qualifications. It aims for about a quarter of
+the page's words, up to a third. These are instructions to the model.
+AutoExcerpter does not truncate the result. A custom summary schema sets its
+own length and coverage rules. If you copy the packaged schema into a custom
+folder, edit the `bullet_points` description too. The copy uses its own counts
+and word limits without the packaged prompt override.
+
+`--verify-summary` adds a second request to the same summary model for each
+page with draft bullets. The model compares each bullet with the transcription
+and can keep, correct or remove it. AutoExcerpter keeps approved wording intact
+and takes the page information and citations from the first response. A failed
+check or the removal of every bullet leaves a failed summary for retry. The
+check cannot catch a misreading that the draft shares with the transcription.
+
+In SQLite, `page_attempts.role` distinguishes the draft (`summary`) from its
+checks (`verification`). Both count toward summary usage. A checked page has
+`summary_verified: true` in the summary unit's `provenance` JSON. Its
+`response_id` points to the draft that supplied the page information,
+references and original wording.
+
+Set `defaults.verify_summary: true` to enable the check for direct runs. Use
+`--no-verify-summary` for a single pass or to submit batch summaries. Resuming
+checks only the summaries being written. Earlier pages retain the wording
+and length of their original summaries, so a resumed document can contain
+summaries from different prompts. To draft and check a replacement for an
+existing page, run this command and [review the candidate](#redoing-pages).
+
+```bash
+uv run autoexcerpter run --input book.pdf --redo summary --pages 12-12 --verify-summary
+```
 
 ### Citations
 
@@ -233,7 +266,7 @@ option but the OpenRouter provider, for example as `model` or
 | --- | --- |
 | 0 | every item completed or, under `--batch`, was submitted, or nothing was left to do |
 | 1 | an item failed (a refused or unresolved batch submission and an unexpected error included), or another run leases an item (the final message names each blocked item with its reason and a lease with its expiry; an item waiting for a batch is named but does not change the exit code) |
-| 2 | usage or configuration error (invalid flags or settings, an input without a PDF or image folder, several items without `--all`, `--select` or `--files`, a `--select` or `--files` that matches nothing, two items with one output name in one folder, a stored document in the output folder that belongs to another input of the same name, summaries on without a summary format, an unset API key variable in a real run, a transcription model without image input, a database the store refuses, `--batch` on a provider without a batch API, a schema file that cannot replace the packaged one, see [Schemas](#schemas)) |
+| 2 | usage or configuration error (invalid flags or settings, an input without a PDF or image folder, several items without `--all`, `--select` or `--files`, a `--select` or `--files` that matches nothing, two items with one output name in one folder, a stored document in the output folder that belongs to another input of the same name, summaries on without a summary format, an unset API key variable in a real run, a transcription model without image input, a database the store refuses, `--batch` on a provider without a batch API or with summary verification enabled, a schema file that cannot replace the packaged one, see [Schemas](#schemas)) |
 | 3 | stopped: a provider will serve no further calls of this run; the units not yet stored stay as they were, no further item starts, and the final error line names the reason and the units and items left unprocessed |
 | 130 | interrupted (Ctrl+C, or Ctrl+Break on Windows) |
 
@@ -402,6 +435,7 @@ defaults:
   reasoning_effort: xhigh
   transcription_verbosity: high
   summary_verbosity: low
+  verify_summary: false
   service_tier: default
   formats: [transcription-md, summary-md, summary-docx]
   concurrency: 16
@@ -417,6 +451,9 @@ The rate limits hold per provider. A failed API call waits `backoff_base *
 multiplier^n` plus jitter, at most `backoff_cap` seconds, a server's
 `Retry-After` included. `schema_retries` covers retries driven by the model
 output: invalid JSON (`validation_failure`) or a flag the model sets on a page.
+Transcription, drafting and verification each allow up to six requests per
+page, including validation and empty-response retries. Transport retries
+are separate.
 `concurrency.delay_between_tasks` spaces the starts of an item's page requests
 by that many seconds; `--concurrency` still bounds the requests in flight.
 `logs_dir` names a log folder, which receives `application.log`, or a file
@@ -481,12 +518,12 @@ thinking for such models, and none to OpenAI, whose Responses API has no such
 parameters. Left unset, none of them is sent, apart from the 0 penalties that the
 models with penalty support (some OpenRouter models) receive already.
 
-Each phase sends one system prompt to every provider
-(`autoexcerpter/resources/prompts/`). The prompt is a short frame: it points to
-the JSON schema it embeds, states the purpose of the output and, for the summary,
-describes the input, the summary context and the language of the bullets. The
-rules themselves sit in the field descriptions of the transcription and summary
-schemas (`resources/schemas/`, replaceable as [Schemas](#schemas) describes).
+All providers use the templates in `autoexcerpter/resources/prompts/`. Each
+drafting prompt embeds the relevant [schema](#schemas) with its field
+descriptions. The summary prompt also specifies the input, topics and language.
+For the packaged schema, `summary_bullet_points.txt` overrides its bullet counts
+and word limits. Verification uses a separate prompt and asks for one decision
+per draft bullet.
 The transcription schema asks for the verbatim
 page text as Markdown (null for a page without text) and the two flags
 `no_transcribable_text` and `transcription_not_possible`; unreadable words become

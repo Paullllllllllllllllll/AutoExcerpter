@@ -69,7 +69,8 @@ them may change between versions, the views stay stable.
     ``kind``, ``order_index``, ``response_id``, ``run_id``, ``provider``,
     ``model``, ``attempt``, ``submission_id``, ``custom_id``, ``raw`` (the
     response body as received), ``raw_kind``, ``usage``, ``error``,
-    ``http_status``, ``created_at`` and ``role`` (transcription or summary).
+    ``http_status``, ``created_at`` and ``role`` (orientation, transcription, summary
+    or verification).
 
 Open the database read-only and close it after the query, so that a running
 item never waits on the reader::

@@ -58,6 +58,12 @@ Unless the user says otherwise:
   output directory (null means beside the input).
 - Omit model, image and context flags, so the settings file decides them. A task
   that edits the settings file restores it afterwards.
+- For a second check of summary claims, use `--verify-summary` in a direct run.
+  The summary model checks each draft against the transcription. Verify a
+  questionable reading against the scan separately. The check defaults to off
+  and applies only to new summaries. For a saved page, use
+  `--redo summary --pages 12-12 --verify-summary` for page 12 and review the
+  candidate.
 - Keep summaries, citation collection and OpenAlex enrichment on by default.
   Markdown and Word copy the transcribed bibliography in either mode. Use
   `--no-citations` to skip the separate SQLite index and all OpenAlex lookups,

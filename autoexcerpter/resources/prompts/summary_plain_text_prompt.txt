@@ -4,7 +4,7 @@ The summaries serve page-cited literature work, so exact numbers, datasets and n
 
 The input is the plain verbatim transcription of one page, without Markdown, page-number tags, footnote markers or image descriptions.
 
-Content on the following topics takes priority: within the length limits, keep its specifics, and cover passages unrelated to these topics in at most one short bullet, written like any other. Topics: {{CONTEXT}}
+Content on the following topics takes priority when choosing which details to retain. Keep the page's main argument even when it falls outside these topics. Topics: {{CONTEXT}}
 
 Write the bullet points in the language of the document itself, judged from its body prose rather than from names, titles or passages quoted in another language, and keep the whole summary in that one language.
 

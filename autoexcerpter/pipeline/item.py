@@ -517,6 +517,9 @@ class ItemProcessor:
             summary = self.runner.summary_manager
             texts["summary_prompt"] = getattr(summary, "system_prompt", None)
             texts["summary_schema"] = getattr(summary, "schema", None)
+            texts["summary_verification_prompt"] = getattr(
+                summary, "verification_prompt", None
+            )
         for kind, value in texts.items():
             if isinstance(value, dict):
                 texts[kind] = json.dumps(value, ensure_ascii=False, indent=2)

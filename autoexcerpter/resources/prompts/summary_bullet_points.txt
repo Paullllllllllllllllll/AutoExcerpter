@@ -1,0 +1,5 @@
+For bullet_points, use these length and coverage rules in place of the counts and length limits in the field description. Keep all other rules, including when to return null.
+
+State the page's main claim and the distinct results that support it. Keep decisive comparisons, figures, units and qualifications, even outside the priority topics. Omit repetition, incidental background and illustrative examples first.
+
+On prose pages, aim for about a quarter of the page's word count and never exceed one third. Use 2 to 7 concise bullets, usually 12 to 30 words each. Use less on sparse pages and stop when the argument is clear. For tables and figures, give their scope and principal comparisons in 1 to 3 bullets.

@@ -187,6 +187,10 @@
       "source": "default",
       "value": null
     },
+    "summary.verify": {
+      "source": "default",
+      "value": false
+    },
     "summary_model.endpoint": {
       "source": "default",
       "value": null

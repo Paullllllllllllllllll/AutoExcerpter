@@ -284,17 +284,19 @@ def with_transcription_format(
 
 @dataclass(frozen=True)
 class SummarySpec:
-    """Whether to summarize, and the summary context.
+    """Control summary generation, verification and context.
 
     ``context`` None uses the item's file or folder sidecar, :data:`CONTEXT_NONE`
     disables context, and text or a path to a text file overrides the
     sidecars. ``fallback_context`` (text or a path) applies to items without
-    a sidecar.
+    a sidecar. With ``verify`` the summary model checks each draft bullet
+    against the page transcription before the page is stored.
     """
 
     enabled: bool
     context: str | None
     fallback_context: str | None
+    verify: bool = False
 
 
 @dataclass(frozen=True)
@@ -619,6 +621,15 @@ def _build_table() -> OptionTable:
             kind=Kind.SWITCH,
             default=True,
             target="summary.enabled",
+        ),
+        Option(
+            "verify_summary",
+            "--verify-summary",
+            "check summary bullets against the transcription in a second pass",
+            group="summary",
+            kind=Kind.SWITCH,
+            default=False,
+            target="summary.verify",
         ),
         Option(
             "context",

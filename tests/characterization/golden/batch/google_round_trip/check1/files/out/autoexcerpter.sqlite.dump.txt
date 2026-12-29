@@ -3,8 +3,8 @@
   "created_at": "<datetime>+00:00",
   "kind": "summary_prompt",
   "run_id": "<run-1>",
-  "sha256": "f4ccaa329d6b6bba15b6f02fba5d080f32ae1b1ba80c216846b33f13afb67cc7",
-  "text": "<5932 characters>"
+  "sha256": "acdb191f820a8682d91addca820e8f5a896b59b48679329873e6306d46f2473b",
+  "text": "<6647 characters>"
 }
 {
   "created_at": "<datetime>+00:00",
@@ -519,6 +519,10 @@
       "source": "default",
       "value": null
     },
+    "summary.verify": {
+      "source": "default",
+      "value": false
+    },
     "summary_model.endpoint": {
       "source": "default",
       "value": null
@@ -1007,7 +1011,7 @@
     "system_instruction": {
       "parts": [
         {
-          "text": "<5932 characters>"
+          "text": "<6647 characters>"
         }
       ]
     }
@@ -1153,7 +1157,7 @@
     "system_instruction": {
       "parts": [
         {
-          "text": "<5932 characters>"
+          "text": "<6647 characters>"
         }
       ]
     }
@@ -1299,7 +1303,7 @@
     "system_instruction": {
       "parts": [
         {
-          "text": "<5932 characters>"
+          "text": "<6647 characters>"
         }
       ]
     }

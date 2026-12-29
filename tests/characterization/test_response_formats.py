@@ -205,8 +205,13 @@ def _expected_prompt(role: str, variant: PromptVariant) -> str:
         else ("summary_system_prompt.txt")
     )
     raw = (PROMPTS_DIR / name).read_text(encoding="utf-8")
-    return render_prompt_with_schema(
+    summary = render_prompt_with_schema(
         raw, _schema("summary_schema.json")["schema"], context=None
+    )
+    return (
+        summary
+        + "\n\n"
+        + (PROMPTS_DIR / "summary_bullet_points.txt").read_text(encoding="utf-8")
     )
 
 

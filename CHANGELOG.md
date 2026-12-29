@@ -1,5 +1,13 @@
 # Changelog
 
+- **v1.23.0** (29 December 2026) -- Use `--verify-summary` to have the summary
+  model check each draft bullet against the page transcription in direct runs.
+  The check is off by default. With or without verification, the standard
+  prompt gives the page's main results and qualifications more room and aims
+  for about a quarter of the original text. Resuming keeps finished summaries
+  as written. A copy of the packaged schema in a custom folder follows the
+  length limits in that file.
+
 - **v1.22.1** (28 December 2026) -- PDF rendering helpers now start Python
   with `-P`. This keeps Python from adding the working folder to the front
   of the import path, where a file could shadow a standard library module.

@@ -38,8 +38,8 @@
   ],
   "prompts": {
     "batch-prompt-1": {
-      "chars": 5932,
-      "sha256": "f4ccaa329d6b6bba"
+      "chars": 6647,
+      "sha256": "acdb191f820a8682"
     },
     "batch-prompt-10": {
       "chars": 544,
@@ -259,7 +259,7 @@
               "type": "ephemeral"
             },
             "text": {
-              "chars": 5932,
+              "chars": 6647,
               "prompt": "batch-prompt-1"
             },
             "type": "text"
@@ -451,7 +451,7 @@
               "type": "ephemeral"
             },
             "text": {
-              "chars": 5932,
+              "chars": 6647,
               "prompt": "batch-prompt-1"
             },
             "type": "text"
@@ -643,7 +643,7 @@
               "type": "ephemeral"
             },
             "text": {
-              "chars": 5932,
+              "chars": 6647,
               "prompt": "batch-prompt-1"
             },
             "type": "text"

@@ -175,6 +175,8 @@ def _summary_line(spec: RunSpec, mark: _Mark) -> Line:
         mark("summary.enabled", "on"),
         mark("summary.context", _context_text(summary.context, "context")),
     ]
+    if summary.verify:
+        parts.append(mark("summary.verify", "verify bullets"))
     if summary.context is None:
         parts.append(
             mark(

@@ -196,7 +196,8 @@ def test_a_document_that_needs_a_run_fails_only_the_wait(
     assert (polls, stopped, needs_run) == (1, "settled", 1)
     (command,) = rerun
     assert command == (
-        f'autoexcerpter run --input "{run.pdf}" --output "{run.output}" --batch'
+        f'autoexcerpter run --input "{run.pdf}" --output "{run.output}" '
+        "--batch --no-verify-summary"
     )
     assert f"needs a run: {command}" in waited.result.stderr
     assert clock.sleeps == []

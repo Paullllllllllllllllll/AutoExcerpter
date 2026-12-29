@@ -170,6 +170,7 @@ ROWS = [
         sets={"output.formats": ("transcription-md", "summary-md")},
     ),
     _row("summarize", "--no-summarize", sets={"summary.enabled": False}),
+    _row("verify_summary", "--verify-summary", sets={"summary.verify": True}),
     _row(
         "context",
         "--context",
@@ -594,6 +595,8 @@ PRECEDENCE: list[tuple[list[str], dict[str, Any], str, Any, Source]] = [
     (["--dpi", "native"], {"dpi": 300}, "images.dpi", "native", FLAG),
     ([], {"summarize": False}, "summary.enabled", False, SETTINGS),
     (["--summarize"], {"summarize": False}, "summary.enabled", True, FLAG),
+    ([], {"verify_summary": True}, "summary.verify", True, SETTINGS),
+    (["--no-verify-summary"], {"verify_summary": True}, "summary.verify", False, FLAG),
 ]
 
 

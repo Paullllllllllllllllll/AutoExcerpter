@@ -12,9 +12,9 @@ recovered usage is summed per role in :attr:`CallEnv.usage` and in every open
 
 With a recorder installed (:func:`~autoexcerpter.common.capture.use_recorder`),
 each HTTP attempt runs in its own capture scope, and its
-:class:`~autoexcerpter.common.capture.AttemptRecord`, named by the caller's
-role (``orientation``, ``transcription`` or ``summary``), is stored through the recorder
-before the call returns, raises or retries.
+:class:`~autoexcerpter.common.capture.AttemptRecord` is stored before the call
+returns, raises or retries. Verification has its own attempt role and charges
+its usage to the summary model.
 """
 
 from __future__ import annotations
@@ -212,10 +212,12 @@ class ModelCaller:
         request: StructuredRequest,
         *,
         label: str,
+        record_role: str | None = None,
     ) -> StructuredResult:
         """Request one answer in ``request.response_format``.
 
-        Transient errors are retried by the ladder; the last one propagates.
+        *record_role* overrides the role on stored attempts only. Transient
+        errors are retried by the ladder and the last one propagates.
 
         Raises:
             RunStopped: A failed attempt stopped the run, or the run had
@@ -224,7 +226,7 @@ class ModelCaller:
         numbers = itertools.count(1)
 
         async def invoke(prepared: PreparedRequest, sent: Sequence[Any]) -> Any:
-            return await self._with_retries(prepared, sent, label, numbers)
+            return await self._with_retries(prepared, sent, label, numbers, record_role)
 
         return await structured_call(self.model, messages, request, invoke=invoke)
 
@@ -241,6 +243,7 @@ class ModelCaller:
         messages: Sequence[Any],
         label: str,
         numbers: Iterator[int] | None = None,
+        record_role: str | None = None,
     ) -> Any:
         decisions: list[Decision] = []
         counter = numbers if numbers is not None else itertools.count(1)
@@ -263,7 +266,7 @@ class ModelCaller:
                 http = HttpAttempt(
                     provider=self.provider,
                     model=self.phase.name,
-                    role=self.role,
+                    role=record_role or self.role,
                     attempt=next(counter),
                     label=label,
                 )

@@ -65,8 +65,8 @@
       "sha256": "029878f966dd8a51"
     },
     "batch-prompt-2": {
-      "chars": 5932,
-      "sha256": "f4ccaa329d6b6bba"
+      "chars": 6647,
+      "sha256": "acdb191f820a8682"
     },
     "batch-prompt-3": {
       "chars": 308,
@@ -259,7 +259,7 @@
           "parts": [
             {
               "text": {
-                "chars": 5932,
+                "chars": 6647,
                 "prompt": "batch-prompt-2"
               }
             }
@@ -432,7 +432,7 @@
           "parts": [
             {
               "text": {
-                "chars": 5932,
+                "chars": 6647,
                 "prompt": "batch-prompt-2"
               }
             }
@@ -605,7 +605,7 @@
           "parts": [
             {
               "text": {
-                "chars": 5932,
+                "chars": 6647,
                 "prompt": "batch-prompt-2"
               }
             }

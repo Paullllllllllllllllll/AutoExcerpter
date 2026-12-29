@@ -124,6 +124,7 @@ prompt_caching:
 #   reasoning_effort: xhigh
 #   transcription_verbosity: high
 #   summary_verbosity: low
+#   verify_summary: false  # check drafted bullets against the page in direct runs
 #   service_tier: default
 #   # One transcription format (transcription-md or transcription-txt) and the
 #   # summary formats; the database is always written.

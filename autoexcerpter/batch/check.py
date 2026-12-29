@@ -1143,7 +1143,10 @@ def _submission_outcome(key: _Key, status: str, ledger: WaitLedger) -> str | Non
 
 def _run_command(database: Path, input_path: str | None, name: str) -> str:
     source = input_path or name
-    return f'autoexcerpter run --input "{source}" --output "{database.parent}" --batch'
+    return (
+        f'autoexcerpter run --input "{source}" --output "{database.parent}" '
+        "--batch --no-verify-summary"
+    )
 
 
 def _document_outcome(

@@ -60,6 +60,7 @@ class ItemJob:
     schemas: RunSchemas = field(default_factory=packaged_schemas)
     citations_enabled: bool = True
     check_orientation: bool = False
+    verify_summary: bool = False
 
     def selected_pages(self, count: int) -> list[int]:
         """Return the 0-based pages the run works in an item of *count* pages.
@@ -187,6 +188,7 @@ def job_from_spec(
         ),
         summary=phase_model(spec.summary_model, settings, "summary"),
         summarize=spec.summary.enabled,
+        verify_summary=spec.summary.verify,
         output_docx="summary-docx" in formats,
         output_markdown="summary-md" in formats,
         transcription_format=spec.output.transcription_format,

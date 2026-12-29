@@ -4,6 +4,10 @@ A batch job submits with `run ... --batch`; a model of a provider without a batc
 API (OpenRouter, a custom endpoint) in either phase exits 2. Size a batch job from
 a sample before submitting it.
 
+Batch summaries run in one pass. If the settings enable `verify_summary`, pass
+`--no-verify-summary` when submitting the batch or run directly for checked
+summaries.
+
 The first `batch check` finalizes the transcription batch and submits the
 summary batch; the second writes the files. `--wait` repeats the check until
 nothing is pending. Its `--input` is the output folder that the submitting run's

@@ -657,9 +657,15 @@ def _check_batch(
     """Require a batch API for every phase and the extension's consent.
 
     Raises:
-        ConfigurationError: A phase's provider has no batch API or uses a
-            custom endpoint, or the extension refuses batch submission.
+        ConfigurationError: Summary verification is on, a provider has no
+            batch API or uses a custom endpoint, or the extension refuses
+            batch submission.
     """
+    if job.summarize and job.verify_summary:
+        raise ConfigurationError(
+            "--batch cannot verify summary bullets. Use --no-verify-summary "
+            "for a batch or --no-batch to verify them."
+        )
     for role, phase in _batch_phases(job):
         if phase.endpoint is not None or not supports_batch(phase.provider):
             where = (

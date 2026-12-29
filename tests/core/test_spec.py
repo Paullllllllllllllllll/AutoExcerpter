@@ -105,6 +105,7 @@ def _spec(rng: random.Random) -> RunSpec:
         ),
         summary=SummarySpec(
             enabled=rng.random() < 0.5,
+            verify=rng.random() < 0.5,
             context=rng.choice([None, CONTEXT_NONE, "Food History, Wages", "ctx.txt"]),
             fallback_context=rng.choice([None, "Prices, Wages", "fallback.txt"]),
         ),
@@ -160,6 +161,7 @@ _DEFAULT_VALUES: dict[str, list[Any]] = {
         list(DEFAULT_FORMATS),
     ],
     "summarize": [True, False],
+    "verify_summary": [True, False],
     "context": ["auto", "none", "Default topics", "ctx.txt"],
     "fallback_context": ["none", "Fallback topics", "fallback.txt"],
     "citations": [True, False],
@@ -237,7 +239,7 @@ def test_spec_from_effective_takes_defaults_for_fields_a_store_lacks() -> None:
     stored = {
         path: entry
         for path, entry in effective_spec(spec).items()
-        if path not in {"run.batch", "citations.enabled"}
+        if path not in {"run.batch", "citations.enabled", "summary.verify"}
     }
     assert spec_from_effective(stored) == spec
 

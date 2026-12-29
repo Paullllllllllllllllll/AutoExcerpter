@@ -10,8 +10,8 @@
   "created_at": "<datetime>+00:00",
   "kind": "summary_prompt",
   "run_id": "<run-1>",
-  "sha256": "c520509c56e73895b717fb19fb8f190a9df24b6ebc65939ac85153b74b18c995",
-  "text": "<6177 characters>"
+  "sha256": "71a27c2d6026886373242a16d09c888fa5cb2d24f3b3074e932a228299681fd9",
+  "text": "<6857 characters>"
 }
 {
   "created_at": "<datetime>+00:00",
@@ -433,6 +433,10 @@
     "summary.fallback_context": {
       "source": "default",
       "value": null
+    },
+    "summary.verify": {
+      "source": "default",
+      "value": false
     },
     "summary_model.endpoint": {
       "source": "default",

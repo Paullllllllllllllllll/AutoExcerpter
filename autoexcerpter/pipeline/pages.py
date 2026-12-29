@@ -149,6 +149,8 @@ def build_summary_result(
             result["provider"] = summary_payload["provider"]
         if "schema_retries" in summary_payload:
             result["schema_retries"] = summary_payload["schema_retries"]
+        if summary_payload.get("summary_verified"):
+            result["summary_verified"] = True
         if error_message and "error_type" in summary_payload:
             result["error_type"] = summary_payload["error_type"]
 
@@ -385,6 +387,9 @@ class PageRunner:
             source_index=source_index,
             error=entry.get("error") if failed else None,
             error_type=entry.get("error_type") if failed else None,
+            provenance=(
+                {"summary_verified": True} if entry.get("summary_verified") else None
+            ),
         )
 
     async def _transcribe_page(

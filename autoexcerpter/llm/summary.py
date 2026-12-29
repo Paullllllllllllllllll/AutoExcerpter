@@ -7,15 +7,19 @@ for it. Invalid answers are retried under the settings' rule; when the
 retries run out, a ``text`` answer is kept as one bullet point and any other
 answer leaves an error placeholder. An answer cut at the output-token limit
 gets no retry, since a retry with the same limit would be cut again: it
-fails the page in every response format.
+fails the page in every response format. With verification on, the same
+model checks each draft bullet. An invalid check fails the summary even
+in ``text`` mode.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import time
+from dataclasses import replace
 from typing import Any
 
 from autoexcerpter.common.provider_requests import (
@@ -35,16 +39,22 @@ from autoexcerpter.llm.caller import CallEnv
 from autoexcerpter.llm.options import request_plan, response_format_for
 from autoexcerpter.llm.prompts import (
     PROMPTS_DIR,
+    SCHEMAS_DIR,
     render_prompt_with_schema,
     strip_markdown_code_block,
 )
-from autoexcerpter.llm.schemas import PhaseSchema, packaged_schemas
+from autoexcerpter.llm.schemas import SUMMARY_SCHEMA_FILE, PhaseSchema, packaged_schemas
 from autoexcerpter.llm.transcription import (
     EMPTY_RESPONSE_BACKOFF_S,
     EMPTY_RESPONSE_RETRIES,
     MAX_PAGE_CALLS,
 )
 from autoexcerpter.llm.types import PhaseModel
+from autoexcerpter.llm.verification import (
+    VERIFICATION_SCHEMA,
+    checked_bullets,
+    verification_prompt,
+)
 
 __all__ = [
     "SUMMARY_REQUIRED_KEYS",
@@ -161,6 +171,10 @@ def summary_prompt(
     system_prompt = render_prompt_with_schema(
         prompt, schema.get("schema", schema), context=context
     )
+    if schema_file.path == SCHEMAS_DIR / SUMMARY_SCHEMA_FILE:
+        # Keep the schema hash stable when the writing instructions change.
+        rules = (PROMPTS_DIR / "summary_bullet_points.txt").read_text(encoding="utf-8")
+        system_prompt += "\n\n" + rules
     if not citations_enabled:
         # Keep the recorded schema valid for batches and resumes in either mode.
         system_prompt += (
@@ -254,6 +268,8 @@ class SummaryManager:
     *context* is the item's summary context as it enters the prompt;
     *transcription_format* is the response format of the transcription;
     *schema* is the run's summary schema (default: the packaged one).
+    With *verify*, the model checks each draft bullet against the page
+    transcription in a separate request.
     """
 
     def __init__(
@@ -265,6 +281,7 @@ class SummaryManager:
         transcription_format: str = "schema",
         schema: PhaseSchema | None = None,
         citations_enabled: bool = True,
+        verify: bool = False,
     ) -> None:
         self.caller = env.caller("summary", phase)
         self.provider = self.caller.provider
@@ -280,24 +297,35 @@ class SummaryManager:
         self.schema, self.system_prompt = summary_prompt(
             context, transcription_format, schema, citations_enabled=citations_enabled
         )
+        self.verification_prompt = verification_prompt() if verify else None
         self.caching = env.settings.prompt_caching
         self.plan = request_plan(
             self.provider, phase.name, phase.options, phase.service_tier, self.caching
         )
         self.invoke_kwargs = request_params(self.plan)
 
-    def messages(self, transcription: str) -> list[Any]:
-        """Return the system and user messages for one page's text."""
+    def messages(
+        self, transcription: str, *, draft: list[str] | None = None
+    ) -> list[Any]:
+        """Return messages to summarize a page or check its *draft* bullets."""
         from langchain_core.messages import HumanMessage, SystemMessage
 
+        prompt, text = self.system_prompt, transcription
+        if draft is not None:
+            assert self.verification_prompt is not None
+            prompt = self.verification_prompt
+            text = json.dumps(
+                {"transcription": transcription, "bullet_points": draft},
+                ensure_ascii=False,
+            )
         return [
-            SystemMessage(content=system_content(self.plan, self.system_prompt)),
-            HumanMessage(
-                content=message_content(self.plan, [Part(text=transcription)])
-            ),
+            SystemMessage(content=system_content(self.plan, prompt)),
+            HumanMessage(content=message_content(self.plan, [Part(text=text)])),
         ]
 
-    def _request(self, used: int, calls_left: int) -> StructuredRequest:
+    def _request(
+        self, used: int, calls_left: int, *, verify: bool
+    ) -> StructuredRequest:
         rule = self.rule
         retries = 0
         if rule is not None and rule.enabled:
@@ -314,9 +342,9 @@ class SummaryManager:
         return StructuredRequest(
             provider=self.provider,
             response_format=summary_request_format(self.response_format),
-            schema=self.schema,
+            schema=VERIFICATION_SCHEMA if verify else self.schema,
             invoke_kwargs=self.invoke_kwargs,
-            required=SUMMARY_REQUIRED_KEYS,
+            required=None if verify else SUMMARY_REQUIRED_KEYS,
             validation_retries=retries,
             validation_delay=delay,
         )
@@ -331,39 +359,95 @@ class SummaryManager:
         """
         started = time.time()
         counts = {"validation_failure": 0}
+        entry = await self._pass(transcription, page_num, counts)
+        if "error" in entry:
+            return entry
+        bullets = entry["bullet_points"]
+        if self.verification_prompt and bullets is not None and bullets != []:
+            if not isinstance(bullets, list) or any(
+                not isinstance(bullet, str) or not bullet.strip() for bullet in bullets
+            ):
+                return self._failed(
+                    page_num,
+                    "Invalid draft bullet_points. Expected nonempty strings.",
+                    "schema_validation",
+                    counts,
+                )
+            checked = await self._pass(transcription, page_num, counts, draft=bullets)
+            if "error" in checked:
+                return checked
+            entry.update(checked)
+            if counts["validation_failure"]:
+                entry["schema_retries"] = counts
+        entry["processing_time"] = round(time.time() - started, 2)
+        return entry
+
+    async def _pass(
+        self,
+        transcription: str,
+        page_num: int,
+        counts: dict[str, int],
+        *,
+        draft: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Return a draft, the checked bullets alone, or an error placeholder."""
+        stage = "Summary verification" if draft is not None else "Summary"
         try:
-            result = await self._answer(transcription, page_num, counts)
+            result = await self._answer(
+                transcription, f"{stage} for page {page_num}", counts, draft=draft
+            )
         except RunStopped:
             raise
         except Exception as exc:  # noqa: BLE001 - one page must not fail the item
             logger.error(
-                "Summary API error for page %d after retries: %s - %s",
+                "%s API error for page %d after retries: %s - %s",
+                stage,
                 page_num,
                 type(exc).__name__,
                 exc,
             )
-            return self._failed(page_num, str(exc), "api_failure")
+            message = f"{stage} failed: {exc}" if draft is not None else str(exc)
+            return self._failed(page_num, message, "api_failure", counts)
         if result is None:
-            logger.error(
-                "Summary schema retries exhausted for page %d without a valid "
-                "response.",
-                page_num,
-            )
+            logger.error("%s retries exhausted for page %d.", stage, page_num)
             return self._failed(
                 page_num,
-                "Summary schema validation retries exhausted",
+                f"{stage} schema validation retries exhausted",
                 "schema_validation",
                 counts,
             )
         if result.stopped:
             outcome = result.outcome
             logger.warning(
-                "Summary for page %d stopped (%s): %s",
+                "%s for page %d stopped (%s): %s",
+                stage,
                 page_num,
                 outcome.kind,
                 outcome.reason or "no reason given",
             )
-            return self._failed(page_num, outcome.message, outcome.kind)
+            message = outcome.message
+            if draft is not None:
+                message = f"{stage} stopped: {message}"
+            return self._failed(page_num, message, outcome.kind, counts)
+        if draft is not None:
+            if result.error or result.data is None:
+                return self._failed(
+                    page_num,
+                    f"Invalid summary verification: {result.error}",
+                    "schema_validation",
+                    counts,
+                )
+            if not result.data["bullet_points"]:
+                return self._failed(
+                    page_num,
+                    "Summary verification removed every draft bullet.",
+                    "verification_failed",
+                    counts,
+                )
+            return {
+                "bullet_points": result.data["bullet_points"],
+                "summary_verified": True,
+            }
         entry = summary_entry(
             page_num,
             text=result.text,
@@ -374,36 +458,61 @@ class SummaryManager:
             counts=counts,
             citations_enabled=self.citations_enabled,
         )
-        if "error" in entry:
-            return entry
-        entry["processing_time"] = round(time.time() - started, 2)
-        entry["api_response"] = get_response_metadata(result.response)
+        if "error" not in entry:
+            entry["api_response"] = get_response_metadata(result.response)
         return entry
 
     async def _answer(
-        self, transcription: str, page_num: int, counts: dict[str, int]
+        self,
+        transcription: str,
+        label: str,
+        counts: dict[str, int],
+        *,
+        draft: list[str] | None,
     ) -> StructuredResult | None:
-        """Return the final answer, or None when the request limit is reached."""
-        label = f"Summary for page {page_num}"
-        messages = self.messages(transcription)
+        """Return the draft or checked bullets within one pass's retry limit."""
+        messages = self.messages(transcription, draft=draft)
         empty = 0
         calls = 0
+        used = 0
         while calls < MAX_PAGE_CALLS:
+            request = self._request(
+                used, MAX_PAGE_CALLS - calls, verify=draft is not None
+            )
             result = await self.caller.call(
                 messages,
-                self._request(counts["validation_failure"], MAX_PAGE_CALLS - calls),
+                request,
                 label=label,
+                record_role="verification" if draft is not None else None,
             )
             calls += 1 + result.validation_retries
+            used += result.validation_retries
             counts["validation_failure"] += result.validation_retries
+            if draft is not None and result.ok and result.data is not None:
+                try:
+                    bullets = checked_bullets(draft, result.data)
+                except ValueError as exc:
+                    if result.validation_retries >= request.validation_retries:
+                        return replace(result, error=str(exc))
+                    used += 1
+                    counts["validation_failure"] += 1
+                    logger.warning(
+                        "%s returned invalid checks (%s). Retrying.", label, exc
+                    )
+                    if request.validation_delay:
+                        delay = request.validation_delay(result.validation_retries + 1)
+                        if delay > 0:
+                            await asyncio.sleep(delay)
+                    continue
+                return replace(result, data={"bullet_points": bullets})
             if result.stopped or result.text:
                 return result
             if empty >= EMPTY_RESPONSE_RETRIES:
                 raise ValueError("LLM API returned empty content for summary.")
             empty += 1
             logger.warning(
-                "Empty content for page %d. Retrying (%d/%d)...",
-                page_num,
+                "%s returned empty content. Retrying (%d/%d)...",
+                label,
                 empty,
                 EMPTY_RESPONSE_RETRIES,
             )

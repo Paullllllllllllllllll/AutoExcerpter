@@ -243,7 +243,7 @@ def back_to_code_defaults(ws: Workspace) -> Script:
     )
     answers = _base(pdf, "copy")
     answers[7] = "high"
-    answers[15:17] = [["citations", "openalex"], "16"]
+    answers[15:17] = [["verify_summary", "citations", "openalex"], "16"]
     return Script(session, answers)
 
 
@@ -848,6 +848,8 @@ def test_code_defaults_chosen_against_settings_are_spelled_out(
     assert answers["beside_input"] is True
     assert answers["formats"] == DEFAULT_FORMATS
     assert answers["concurrency"] == 16
+    assert answers["verify_summary"] is True
+    assert played.spec().summary.verify is True
     assert answers["citations"] is True
     assert answers["openalex"] is True
     words = played.command
@@ -859,7 +861,9 @@ def test_code_defaults_chosen_against_settings_are_spelled_out(
         ("--concurrency", "16"),
     ):
         assert _flag_value(words, flag) == value
-    assert {"--beside-input", "--citations", "--openalex"} <= set(words)
+    assert {"--beside-input", "--verify-summary", "--citations", "--openalex"} <= set(
+        words
+    )
     assert "--output" not in words
 
 

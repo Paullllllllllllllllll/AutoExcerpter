@@ -230,6 +230,31 @@ def test_back_returns_to_the_previous_question_and_step(pdf: Path) -> None:
     assert run.spec().transcription_model.provider == "openai"
 
 
+def test_summary_verification_is_visible_in_the_review_and_command(pdf: Path) -> None:
+    answers = _pdf_answers(pdf, "run")
+    answers[15] = ["verify_summary", "citations", "openalex"]
+    run = _run(answers)
+    assert run.spec().summary.verify
+    assert "verify bullets" in run.transcript
+    assert "--verify-summary" in (run.outcome.command or ())
+    _assert_round_trip(run)
+
+
+def test_batch_turns_off_a_verification_default(
+    pdf: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", KEYS["OPENAI_API_KEY"])
+    answers = _pdf_answers(pdf, "run")
+    answers[14] = True
+    del answers[16]
+    run = _run(answers, _session(_settings(verify_summary=True)))
+    assert run.spec().run.batch
+    assert not run.spec().summary.verify
+    assert "Check summary bullets" not in run.transcript
+    assert "--no-verify-summary" in (run.outcome.command or ())
+    _assert_round_trip(run)
+
+
 def test_summary_off_skips_context_and_summary_model(pdf: Path) -> None:
     run = _run(
         [
@@ -254,6 +279,7 @@ def test_summary_off_skips_context_and_summary_model(pdf: Path) -> None:
     assert "Summary context:" not in transcript
     assert "? Summary model:" not in transcript
     assert "OpenAlex" not in transcript
+    assert "Check summary bullets" not in transcript
     assert "Summary as Markdown" not in transcript
     assert _headers(run)[-1].endswith("step 7")
     spec = run.spec()

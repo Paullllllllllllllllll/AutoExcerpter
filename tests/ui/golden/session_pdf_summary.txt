@@ -137,6 +137,7 @@ AutoExcerpter | new run   step 9
    Back
   answer: Synchronous
 ? Run options:
+   [ ] Check summary bullets against the transcription
    [x] Collect citations in SQLite
    [x] Look up collected citations in OpenAlex
    [ ] Reprocess items whose outputs exist (--force)

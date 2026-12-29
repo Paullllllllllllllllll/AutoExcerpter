@@ -25,6 +25,9 @@ output:
 summary:
   --summarize, --no-summarize
                         summarize after transcribing; default: on
+  --verify-summary, --no-verify-summary
+                        check summary bullets against the transcription in a second pass; default:
+                        off
   --context TEXT|PATH|auto|none
                         summary context: topics as text or a path to a text file (overrides
                         sidecars), auto (the item's file or folder sidecar) or none (no context);

@@ -49,6 +49,13 @@ def test_a_batch_dry_run_plans_without_the_keys_and_warns(
     )
 
 
+def test_batch_refuses_verification_only_when_summarizing(pdf: Path) -> None:
+    with pytest.raises(core.ConfigurationError, match="--no-verify-summary") as caught:
+        _plan(pdf, verify_summary=True)
+    assert caught.value.exit_code == 2
+    assert _plan(pdf, verify_summary=True, summarize=False, dry_run=True).batch
+
+
 def test_the_extension_can_refuse_batch_submission(
     pdf: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

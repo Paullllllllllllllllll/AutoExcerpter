@@ -77,8 +77,8 @@ SENTINELS: Mapping[str, str] = {
 
 EMPTY_RESPONSE_RETRIES = 2
 EMPTY_RESPONSE_BACKOFF_S = 0.5
-# Upper bound on the requests one page may make for validation, flag and
-# empty-response retries together (transport retries not counted).
+# Each transcription, summary draft and verification gets its own limit
+# for validation, flag and empty-response retries, excluding transport retries.
 MAX_PAGE_CALLS = 6
 
 

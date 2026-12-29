@@ -121,6 +121,7 @@ TUNING_FIELDS: Final = (
 )
 SAME_MODEL_FIELDS: Final = ("reasoning_effort", "service_tier", "response_format")
 RUN_FLAGS: Final = (
+    "verify_summary",
     "citations",
     "openalex",
     "force",
@@ -1169,6 +1170,7 @@ def _images_step(session: Session) -> Step:
 
 
 _RUN_FLAG_TITLES = {
+    "verify_summary": "Check summary bullets against the transcription",
     "citations": "Collect citations in SQLite",
     "openalex": "Look up collected citations in OpenAlex",
     "force": "Reprocess items whose outputs exist (--force)",
@@ -1233,7 +1235,9 @@ def _ask_run(ctx: StepContext, session: Session) -> Nav:
     state = ctx.state
 
     def shown(name: str) -> bool:
-        if name in {"citations", "openalex"}:
+        if name == "verify_summary" and state.value("batch"):
+            return False
+        if name in {"verify_summary", "citations", "openalex"}:
             return bool(state.value("summarize"))
         return True
 
@@ -1262,6 +1266,8 @@ def _ask_run(ctx: StepContext, session: Session) -> Nav:
         )
         if answer is BACK:
             return BACK
+        if state.value("batch") and state.value("summarize"):
+            state.set("verify_summary", False)
         for name in names:
             state.set(name, name in answer)
         return DONE
