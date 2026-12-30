@@ -1,4 +1,4 @@
-# AutoExcerpter v1.23.0
+# AutoExcerpter v1.23.1
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
@@ -727,7 +727,7 @@ page-number tag glued to a word is a note marker and becomes a footnote referenc
 
 The summary files list the document structure, one section per content page
 headed by its printed page number (or `[No printed number; PDF p. N]`, with an
-inferred number in brackets, `Page [6]`) and, when present, a References section.
+inferred number in brackets, `Page [6]`) and, when present, a reference section.
 Page numbers are checked per section (front matter, body,
 appendix) against runs of consecutive detected numbers
 (`rendering/page_numbering.py`): a misread number inside a run is corrected,
@@ -747,6 +747,12 @@ The renderer uses the stored `bibliography` page type to identify pages
 without a heading. On a page that also contains prose, it needs a recognizable
 boundary. It skips ambiguous continuations and omits the section if it finds
 no entries. An unmarked running header may remain in the list.
+
+A consolidated list replaces the copy when the document has a citation index
+and no copied list has a recognized heading or runs on to the next scan.
+A lone page typed as a bibliography is often a publisher's catalog or notes.
+The section, "Consolidated References", numbers each indexed citation with
+its pages, and with its link, DOI and year where OpenAlex found them.
 
 The files are rendered from the store once an item has every unit stored, each
 replaced atomically and recorded with its hash. A document renders to the same
@@ -1160,14 +1166,16 @@ produced it.
 
 ## Citations and OpenAlex
 
-The SQLite index is independent of the References section in the summary.
+The summary lists the SQLite index only when the transcription has no usable
+bibliography.
 By default, the summary model supplies citations from the entire page,
 including the body and footnotes. The store exposes them in
 `page_summaries.page_references` and the merged index in `document_citations`.
 
 Use `--no-citations` or set `citations: false` under `defaults` to skip citation
 extraction, indexing and OpenAlex lookups. Use `--no-openalex` to keep the
-index without lookups. Both options leave the transcribed list in the summary.
+index without lookups. Both options leave the transcribed list in the summary;
+`--no-citations` also leaves no consolidated list to fall back on.
 
 A resume keeps completed pages. With collection off, the index stays as it
 was and may cover only part of the document. A full reset clears it. To

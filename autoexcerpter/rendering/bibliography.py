@@ -146,9 +146,16 @@ def _page_sections(
 
 
 def bibliography_text(
-    transcriptions: list[dict[str, Any]], summaries: list[dict[str, Any]]
+    transcriptions: list[dict[str, Any]],
+    summaries: list[dict[str, Any]],
+    *,
+    require_anchor: bool = False,
 ) -> str:
-    """Copy list text in scan order, using page types only for section boundaries."""
+    """Copy list text in scan order, using page types only for section boundaries.
+
+    With *require_anchor* the result is empty unless a list has a recognized
+    heading or runs on to the next scan.
+    """
     types = {
         s["original_input_order_index"]: _page_types(s)
         for s in summaries
@@ -156,6 +163,7 @@ def bibliography_text(
     }
     parts: list[str] = []
     next_index = None
+    anchored = False
     for page in transcriptions:
         index = page.get("original_input_order_index")
         text = page.get("transcription")
@@ -172,6 +180,8 @@ def bibliography_text(
             continue
         block, joins, active = _page_sections(text, labels, continuing)
         if block:
+            # A lone headingless page is often a catalog or notes, not a list.
+            anchored = anchored or continuing or _has_heading(text)
             if parts:
                 parts.append("\n" if joins else "\n\n")
             parts.append(block)
@@ -179,4 +189,9 @@ def bibliography_text(
             logger.debug("No clear bibliography continuation at scan index %s", index)
         if active and isinstance(index, int):
             next_index = index + 1
-    return "".join(parts)
+    return "".join(parts) if anchored or not require_anchor else ""
+
+
+def _has_heading(text: str) -> bool:
+    lines = without_page_numbers(text).splitlines()
+    return any(_heading(line)[0] in _START for line in lines)

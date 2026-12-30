@@ -378,7 +378,7 @@ def test_render_only_rebuilds_an_interrupted_index_when_enabled(
     texts = [row["text"] for row in read_rows(offline.db, "citations")]
     assert texts == ([citation] if citations else [])
     summary = ItemPaths.for_item("doc", offline.out).summary_md
-    assert citation not in summary.read_text(encoding="utf-8")
+    assert (citation in summary.read_text(encoding="utf-8")) == citations
 
 
 def test_a_render_only_item_with_citations_leaves_them(

@@ -4,8 +4,9 @@ Four formats exist: ``transcription-md`` and ``transcription-txt`` (the same
 text under either extension), ``summary-md`` and ``summary-docx``. Each
 renderer reads one document from a read-only connection: its done and
 failed units in page order (pending units are left out), the ``summaries``
-rows and the transcribed bibliography. The transcription header and the
-summaries' metadata line show the document's ``updated_at`` in UTC, so a
+rows, the transcribed bibliography and the stored citations. The
+transcription header and the summaries' metadata line show the document's
+``updated_at`` in UTC, so a
 document renders to the same bytes on any machine until its
 units change. The header notes a resume with another model when a run that wrote
 one of the document's current units recorded it. Text files end with
@@ -49,7 +50,9 @@ from autoexcerpter.output.store import (
     DATABASE_NAME,
     KIND_SUMMARY,
     MODEL_NOTE_PREFIX,
+    CitationRow,
     open_store,
+    read_citations,
     read_only_connection,
     read_pages,
     read_store,
@@ -167,34 +170,47 @@ def render_transcription(connection: sqlite3.Connection, doc_id: int) -> str:
 
 def _summary_parts(
     connection: sqlite3.Connection, doc_id: int
-) -> tuple[_Document, list[dict[str, Any]], SummaryData, list[dict[str, Any]]]:
+) -> tuple[
+    _Document,
+    list[dict[str, Any]],
+    SummaryData,
+    list[dict[str, Any]],
+    list[CitationRow],
+]:
     document = _document(connection, doc_id)
     transcriptions, summaries = read_pages(connection, doc_id)
     adjusted = PageNumberProcessor().adjust_and_sort_page_numbers(summaries)
     data = prepare_summary_data(adjusted, None, position_label=document.position_label)
-    return document, adjusted, data, transcriptions
+    citations = read_citations(connection, doc_id)
+    return document, adjusted, data, transcriptions, citations
 
 
 def render_summary_md(connection: sqlite3.Connection, doc_id: int) -> str:
     """Return the Markdown summary of document *doc_id*."""
-    document, adjusted, data, transcriptions = _summary_parts(connection, doc_id)
+    document, adjusted, data, transcriptions, citations = _summary_parts(
+        connection, doc_id
+    )
     return markdown_summary(
         adjusted,
         document.name,
         data=data,
         transcriptions=transcriptions,
+        citations=citations,
         generated=document.processed,
     )
 
 
 def render_summary_docx(connection: sqlite3.Connection, doc_id: int) -> bytes:
     """Return the DOCX summary of document *doc_id*."""
-    document, adjusted, data, transcriptions = _summary_parts(connection, doc_id)
+    document, adjusted, data, transcriptions, citations = _summary_parts(
+        connection, doc_id
+    )
     return docx_summary(
         adjusted,
         document.name,
         data=data,
         transcriptions=transcriptions,
+        citations=citations,
         generated=document.processed,
     )
 

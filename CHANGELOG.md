@@ -1,5 +1,12 @@
 # Changelog
 
+- **v1.23.1** (30 December 2026) -- Summaries of documents without a usable
+  transcribed bibliography list the consolidated citations again, as
+  "Consolidated References". This applies when no copied list has a recognized
+  heading or runs on to a second page, which also keeps a lone publisher's
+  catalog or notes page from standing in for the references. Run `render` to
+  update existing summaries.
+
 - **v1.23.0** (29 December 2026) -- Use `--verify-summary` to have the summary
   model check each draft bullet against the page transcription in direct runs.
   The check is off by default. With or without verification, the standard

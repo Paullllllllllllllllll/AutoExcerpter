@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 from autoexcerpter.constants import ERROR_MARKERS
 from autoexcerpter.rendering.citations import (
@@ -26,6 +27,48 @@ from autoexcerpter.rendering.locators import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+CONSOLIDATED_NOTE = (
+    "The following references were extracted from the document and "
+    "consolidated. Duplicate citations have been merged, showing all pages "
+    "where each citation appears. Where available, hyperlinks provide access "
+    "to extended metadata via OpenAlex."
+)
+
+
+class IndexedCitation(Protocol):
+    """What a summary writer reads of one stored citation."""
+
+    @property
+    def text(self) -> str:
+        """The citation text."""
+
+    @property
+    def pages(self) -> str | None:
+        """The formatted pages on which the citation appears."""
+
+    @property
+    def doi(self) -> str | None:
+        """The DOI OpenAlex returned, if any."""
+
+    @property
+    def url(self) -> str | None:
+        """The work's link OpenAlex returned, if any."""
+
+    @property
+    def metadata(self) -> Mapping[str, Any] | None:
+        """The OpenAlex metadata, if the citation was enriched."""
+
+
+def citation_details(citation: IndexedCitation) -> str:
+    """Return the DOI and year of an enriched citation, empty otherwise."""
+    if not citation.metadata:
+        return ""
+    parts = [f"DOI: {citation.doi}"] if citation.doi else []
+    if year := citation.metadata.get("publication_year"):
+        parts.append(f"Year: {year}")
+    return ", ".join(parts)
 
 
 def sanitize_for_xml(text: str | None) -> str:

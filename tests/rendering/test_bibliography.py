@@ -166,3 +166,12 @@ def test_group_change_keeps_the_end_of_the_previous_group() -> None:
     ]
     summaries = [_summary(i, "bibliography") for i in (0, 1)]
     assert bibliography_text(pages, summaries) == "## Quellen\nFirst.\nLast.\n\nOther."
+
+
+def test_only_a_lone_headingless_page_lacks_an_anchor() -> None:
+    pages = [_page(0, "A."), _page(1, "B.")]
+    summaries = [_summary(0, "bibliography"), _summary(1, "bibliography")]
+    assert bibliography_text(pages[:1], summaries, require_anchor=True) == ""
+    assert bibliography_text(pages, summaries, require_anchor=True) == "A.\nB."
+    headed = [_page(0, "<page_number>vi</page_number> References\nA.")]
+    assert bibliography_text(headed, [], require_anchor=True) == "A."

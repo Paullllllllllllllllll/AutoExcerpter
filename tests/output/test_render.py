@@ -207,16 +207,17 @@ def test_a_renderer_that_raises_marks_its_output_stale(
     assert rows[stored.transcription.name]["stale"] == 0
 
 
-def test_citations_without_a_list_stay_in_the_index(stored: ItemPaths) -> None:
+def test_citations_without_a_list_are_consolidated(stored: ItemPaths) -> None:
     text = stored.summary_md.read_text(encoding="utf-8")
 
     (citation,) = read_rows(
         stored.output_dir / DATABASE_NAME, "document_citations", order_by=["position"]
     )
     assert (citation["text"], citation["pages"]) == (CITATION, "pp. 1-2")
-    assert "References" not in text
-    assert CITATION not in text
-    assert "References" not in Document(str(stored.summary_docx)).element.xml
+    assert "## Consolidated References" in text
+    assert CITATION in text
+    document = Document(str(stored.summary_docx))
+    assert any(CITATION in paragraph.text for paragraph in document.paragraphs)
 
 
 def test_render_reads_the_current_transcription_even_after_replacement(

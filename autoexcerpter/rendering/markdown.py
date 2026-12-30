@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
 from autoexcerpter.rendering.bibliography import bibliography_text
 from autoexcerpter.rendering.summary import (
+    CONSOLIDATED_NOTE,
     PAGE_TYPE_LABELS,
     STRUCTURE_PAGE_TYPE_ORDER,
+    IndexedCitation,
     PageRenderData,
     SummaryData,
+    citation_details,
     collapse_internal_newlines,
     format_structure_page_range,
     prepare_summary_data,
@@ -26,15 +30,19 @@ def markdown_summary(
     *,
     generated: datetime,
     transcriptions: list[dict[str, Any]] | None = None,
+    citations: Sequence[IndexedCitation] = (),
 ) -> str:
-    """Render the page summaries and transcribed bibliography as Markdown.
+    """Render the page summaries and references as Markdown.
 
-    Pass transcription rows in scan order. Without them the summary ends
-    after the page summaries. The citation_manager argument is ignored.
+    The references are the bibliography in *transcriptions*, rows in scan
+    order. Where that has none, they are the consolidated *citations*. The
+    citation_manager argument is ignored.
     """
     if data is None:
         data = prepare_summary_data(summary_results, None)
-    references = bibliography_text(transcriptions or [], summary_results)
+    references = bibliography_text(
+        transcriptions or [], summary_results, require_anchor=bool(citations)
+    )
 
     lines = [
         *_title_lines(document_name, data, generated),
@@ -43,6 +51,8 @@ def markdown_summary(
     ]
     if references:
         lines.extend(["## References", "", references])
+    elif citations:
+        lines.extend(_consolidated_lines(citations))
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -89,4 +99,24 @@ def _page_summary_lines(page_render_items: list[PageRenderData]) -> list[str]:
             sanitized_point = sanitize_for_xml(collapse_internal_newlines(point))
             lines.append(f"- {sanitized_point}")
         lines.append("")
+    return lines
+
+
+def _consolidated_lines(citations: Sequence[IndexedCitation]) -> list[str]:
+    """Return the numbered Consolidated References section."""
+    lines = ["## Consolidated References", "", f"*{CONSOLIDATED_NOTE}*", ""]
+    for number, citation in enumerate(citations, start=1):
+        text = sanitize_for_xml(collapse_internal_newlines(citation.text))
+        if citation.url:
+            label = text.replace("[", "\\[").replace("]", "\\]")
+            url = citation.url
+            for char in "() <>":
+                url = url.replace(char, f"%{ord(char):02X}")
+            text = f"[{label}]({url})"
+        line = f"{number}. {text}"
+        if citation.pages:
+            line += f" *({citation.pages})*"
+        if details := citation_details(citation):
+            line += f" *[{details}]*"
+        lines.append(line)
     return lines

@@ -16,12 +16,14 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from docx import Document
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
+from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
@@ -61,10 +63,13 @@ from autoexcerpter.rendering.equations import (
     parse_latex_in_text,
 )
 from autoexcerpter.rendering.summary import (
+    CONSOLIDATED_NOTE,
     PAGE_TYPE_LABELS,
     STRUCTURE_PAGE_TYPE_ORDER,
+    IndexedCitation,
     PageRenderData,
     SummaryData,
+    citation_details,
     collapse_internal_newlines,
     format_structure_page_range,
     prepare_summary_data,
@@ -309,15 +314,19 @@ def docx_summary(
     *,
     generated: datetime,
     transcriptions: list[dict[str, Any]] | None = None,
+    citations: Sequence[IndexedCitation] = (),
 ) -> bytes:
-    """Render the page summaries and transcribed bibliography as Word.
+    """Render the page summaries and references as Word.
 
-    Pass transcription rows in scan order. Without them the summary ends
-    after the page summaries. The citation_manager argument is ignored.
+    The references are the bibliography in *transcriptions*, rows in scan
+    order. Where that has none, they are the consolidated *citations*. The
+    citation_manager argument is ignored.
     """
     if data is None:
         data = prepare_summary_data(summary_results, None)
-    references = bibliography_text(transcriptions or [], summary_results)
+    references = bibliography_text(
+        transcriptions or [], summary_results, require_anchor=bool(citations)
+    )
 
     document = Document()
     _apply_document_styles(document)
@@ -327,7 +336,10 @@ def docx_summary(
     _write_title(document, document_name, data, style_ids, generated)
     _write_structure(document, data.page_type_pages, style_ids)
     _write_page_summaries(document, data.page_render_items, style_ids)
-    _write_references(document, references, style_ids)
+    if references:
+        _write_references(document, references, style_ids)
+    elif citations:
+        _write_consolidated(document, citations, style_ids)
     return _archive(document, generated)
 
 
@@ -437,10 +449,54 @@ def _write_page_summaries(
             )
 
 
+def _write_consolidated(
+    document: Any, citations: Sequence[IndexedCitation], style_ids: _StyleIds
+) -> None:
+    """Write the numbered Consolidated References section on a new page."""
+    document.add_page_break()
+    heading = document.add_paragraph("Consolidated References")
+    heading._p.style = style_ids.heading1
+    note = document.add_paragraph().add_run(CONSOLIDATED_NOTE)
+    note.italic = True
+    note.font.size = Pt(METADATA_FONT_PT)
+    note.font.color.rgb = _rgb(COLOR_METADATA_GRAY)
+
+    for number, citation in enumerate(citations, start=1):
+        paragraph = _add_paragraph(document)
+        paragraph.paragraph_format.space_after = Pt(REF_SPACE_AFTER_PT)
+        label = paragraph.add_run(f"[{number}] ")
+        label.bold = True
+        label.font.size = Pt(REF_FONT_PT)
+        text = sanitize_for_xml(collapse_internal_newlines(citation.text))
+        if citation.url:
+            _add_hyperlink(paragraph, citation.url, text)
+        else:
+            _add_emphasis(paragraph, text, REF_FONT_PT)
+        suffix = f" ({citation.pages})" if citation.pages else ""
+        if details := citation_details(citation):
+            suffix += f" [{details}]"
+        if suffix:
+            run = paragraph.add_run(sanitize_for_xml(suffix))
+            run.italic = True
+            run.font.size = Pt(REF_FONT_PT)
+
+
+def _add_hyperlink(paragraph: Any, url: str, text: str) -> None:
+    """Append *text* as a link to *url*, without its emphasis markers."""
+    link = OxmlElement("w:hyperlink")
+    link.set(
+        qn("r:id"),
+        paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True),
+    )
+    run = paragraph.add_run("".join(part for _, part in parse_markdown_emphasis(text)))
+    run.font.size = Pt(REF_FONT_PT)
+    run.font.underline = True
+    link.append(run._r)
+    paragraph._p.append(link)
+
+
 def _write_references(document: Any, text: str, style_ids: _StyleIds) -> None:
     """Keep printed line breaks within each transcribed paragraph."""
-    if not text:
-        return
     document.add_page_break()
     heading = document.add_paragraph("References")
     heading._p.style = style_ids.heading1

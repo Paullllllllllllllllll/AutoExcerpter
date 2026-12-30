@@ -65,9 +65,9 @@ Unless the user says otherwise:
   `--redo summary --pages 12-12 --verify-summary` for page 12 and review the
   candidate.
 - Keep summaries, citation collection and OpenAlex enrichment on by default.
-  Markdown and Word copy the transcribed bibliography in either mode. Use
-  `--no-citations` to skip the separate SQLite index and all OpenAlex lookups,
-  or `--no-openalex` to keep the index without lookups.
+  Markdown and Word copy the transcribed bibliography, and list the citation
+  index where there is no usable one. Use `--no-citations` to skip the index
+  and all OpenAlex lookups, or `--no-openalex` to keep it without lookups.
 - A folder of many short items takes `--open-items N` (8, for example): the run
   then keeps up to N items open under the one `--concurrency` limit, where
   otherwise a two-page item uses two request slots and leaves the rest idle. It
