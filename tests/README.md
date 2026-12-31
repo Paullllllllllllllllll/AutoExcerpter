@@ -131,6 +131,7 @@ The tests in `tests/characterization/` run the real CLI code paths in process.
 | `test_scanned_pdf.py` | a scanned PDF under native resolution |
 | `test_schema_folders.py` | schema replacement, refusal and recorded hashes |
 | `test_store_output.py` | the database across reruns and items |
+| `test_summary_verification.py` | checking a summary against its transcription |
 
 ## Fixtures
 

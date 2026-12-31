@@ -2,37 +2,23 @@
 
 <img src="assets/logo.svg" alt="AutoExcerpter logo" width="64" align="right">
 
-AutoExcerpter transcribes PDFs and folders of page images with vision-language
-models, summarizes each page and copies the transcribed bibliography into the
-summary. It runs on OpenAI, Anthropic, Google and OpenRouter
-models and on OpenAI-compatible endpoints that you name in the settings. The
-`run` command serves scripts and agents; the `ui` command walks you through a run
-in the terminal. `run --batch` submits the pages to the providers' batch APIs
-instead, and `batch check` collects them. `render` writes the files again from
-the store without model calls, and `drop` deletes stored documents so that the
-next run processes them from scratch. `run --redo` creates new versions of
-selected pages. Use `candidates` to compare and accept or reject each one.
-Please report bugs on the
-[GitHub issue tracker](https://github.com/Paullllllllllllllllll/AutoExcerpter/issues).
+AutoExcerpter transcribes PDFs and folders of page images, summarizes each
+page and includes the transcribed bibliography in the summary. By default it
+also indexes citations and looks them up in OpenAlex. For `X.pdf` or an image
+folder `X/`, the usual outputs are `X_transcription.md`, `X_summary.md` and
+`X_summary.docx`. Each page and provider response is saved in
+`autoexcerpter.sqlite` as it arrives.
 
-## Overview
-
-An item is one PDF or one folder of page images (PNG, JPEG, TIFF, BMP, GIF or
-WebP). In the transcription stage, every page is rendered or loaded in memory,
-sized to the model's image limits and sent to the transcription model, which
-returns the page text with Markdown structure, LaTeX math, footnotes, figure
-descriptions and the printed page number. AutoExcerpter cleans the text and writes
-the pages in scan order. In the summary stage (on by default), the summary model
-condenses each content page into bullet points. AutoExcerpter checks the page
-numbers and renders the summary as Markdown and Word files. By default, it
-also collects citations from every page in a separate SQLite index and
-looks them up in OpenAlex.
-
-Every page result goes into the output folder's database `autoexcerpter.sqlite`
-the moment it arrives, together with every provider response as received. The
-files a user reads are views rendered from that store: for an input `X.pdf` or an
-image folder `X/`, a run writes `X_transcription.md`, `X_summary.md` and
-`X_summary.docx` ([Output Contract](#output-contract)).
+- [Install](#installation), [preview a run](#quick-start) or use the
+  [guided UI](#guided-ui).
+- [Select pages](#input), [check summaries](#summary) and
+  [review replacements](#redoing-pages).
+- [Collect batches](#collecting-results), [resume](#resume) or
+  [troubleshoot](#troubleshooting).
+- [Find outputs](#output-contract), [query the store](#store) or
+  [check citations](#citations-and-openalex).
+- [Commands](#command-reference) | [Settings](#settings-file) |
+  [Agent skill](#agent-skill) | [Development](#development)
 
 ## Installation
 
@@ -62,20 +48,30 @@ export OPENAI_API_KEY="sk-..."        # PowerShell: $env:OPENAI_API_KEY = "sk-..
 
 ## Quick Start
 
+Preview the items and settings with `--dry-run`. Omit that flag to process
+the selection. A single file without `--output` writes beside the input.
+
 ```bash
-uv run autoexcerpter run --input paper.pdf           # outputs beside the input
+uv run autoexcerpter run --input scans --all --output excerpts --dry-run --json
 uv run autoexcerpter run --input scans --all --output excerpts
-uv run autoexcerpter run --input library --recursive --all --output excerpts
-uv run autoexcerpter run --input scans --select 1-3  # or a name: --select braudel
+```
+
+For other selections, specify the file, pages or folder entries you need.
+
+```bash
+uv run autoexcerpter run --input paper.pdf --pages 7,2,15-17
+uv run autoexcerpter run --input scans --select 1-3
 uv run autoexcerpter run --input scans --files a.pdf,b.pdf --formats transcription-txt,summary-md
-uv run autoexcerpter run --input paper.pdf --pages 7,2,15-17  # only these pages
-uv run autoexcerpter run --input scans --all --dry-run --json
-uv run autoexcerpter ui                              # guided run
-uv run autoexcerpter run --input scans --all --output excerpts --batch
-uv run autoexcerpter batch check --input excerpts    # collect finished batches
-uv run autoexcerpter batch check --input excerpts --wait  # ... until all are in
-uv run autoexcerpter render --input excerpts         # rewrite the files, no calls
-uv run autoexcerpter drop --input excerpts --select braudel --dry-run  # preview a drop
+uv run autoexcerpter run --input library --recursive --all --output excerpts
+uv run autoexcerpter ui
+```
+
+To submit and collect a [batch](#batch-processing), use a separate output
+folder for this example.
+
+```bash
+uv run autoexcerpter run --input scans --all --output batches --batch
+uv run autoexcerpter batch check --input batches --wait
 ```
 
 A folder input gives its PDFs and the image folders that are the folder itself or
@@ -105,7 +101,7 @@ the leading dashes, with underscores for hyphens (`--fallback-context` becomes
 `--settings FILE`, and repeats both in the command it prints;
 `batch check` and `batch cancel` are described under
 [Batch Processing](#batch-processing), `render` and `drop` under
-[Store](#store).
+[Store](#store), and `candidates` under [Redoing Pages](#redoing-pages).
 
 ### Input
 
@@ -567,6 +563,8 @@ warning on stderr. `flex` goes only to the models OpenAI lists for Flex processi
 (GPT-6 and 6.1 but none from 6.2 on, GPT-5.6, 5.5, 5.4 and 5.2 and their mini and pro
 variants where listed); other models are sent no tier, with one warning per run.
 
+### Model capabilities
+
 The family rules in `autoexcerpter/common/capability_table.py`, shared with
 ChronoTranscriber and ChronoMiner, feed the resolver in
 `autoexcerpter/common/capabilities.py`. The table is a base rule set with the records of
@@ -593,6 +591,8 @@ an id the copy lacks takes the rule its name matches. Output limits are not read
 the list. `uv run python -m autoexcerpter.common.openrouter_catalog` renews the copy. As
 the shared modules are pinned, the new copy goes to all three tools with their
 manifests.
+
+### Image settings
 
 The image options default to the preset of the transcription model's family.
 OpenRouter models use the family their name points to (Claude, Gemini or
@@ -624,6 +624,8 @@ page rendered smaller for that reason records the downscale reason
 `memory_guard`. A Gemini page whose image and prompt text together exceed 20 MB
 fails without a request.
 
+### Page orientation
+
 Set `images.check_orientation: true` to check PDF pages for sideways tables.
 The default is `false`. AutoExcerpter compares horizontal and vertical bands
 of ink and checks the direction of visible PDF text. It ignores invisible
@@ -635,11 +637,10 @@ either half unchanged to protect two-page spreads. When a table turns, the
 whole image turns, including any running head. The PDF stays unchanged.
 
 Batch runs only flag suspected pages. Check cropped spreads against the scan.
-For a document with summaries, use `run --redo page --pages 68-68` to read
-page 68 again in a direct run. Review the [candidate](#redoing-pages) and
-apply it with `candidates --pages 68-68 --accept`. Page redo refuses documents
-made with `--no-summarize`. You can change the orientation check between runs
-without changing the stored image settings.
+For a document with summaries, follow the [page review example](#redoing-pages)
+to request a new reading, compare it with the original and accept or reject it.
+Documents made with `--no-summarize` cannot use page redo. You can change the
+orientation check between runs without changing the stored image settings.
 
 With the check on, each PDF page records the original file's `source_sha256`,
 the one-based `pdf_page` and the clockwise turn in degrees
@@ -890,8 +891,8 @@ autoexcerpter run --input book.pdf --output excerpts --redo summary --pages 68,1
 # (b) read the two pages again from the PDF, then summarize them
 autoexcerpter run --input book.pdf --output excerpts --redo page --pages 68,104
 
-autoexcerpter candidates --input excerpts --files book.pdf --json   # compare
-autoexcerpter candidates --input excerpts --files book.pdf --pages 68-68 --accept --json
+uv run autoexcerpter candidates --input excerpts --files book.pdf --json   # compare
+uv run autoexcerpter candidates --input excerpts --files book.pdf --pages 68-68 --accept --json
 ```
 
 Write a single page as `68-68`. A bare number means the first N pages in `--pages`,
@@ -997,9 +998,11 @@ stopped run opens no further item and leaves every open item as an interrupted
 one, with its stored pages kept. `--open-items` has no effect with `--batch` and
 on a run with a single item to process, and the run warns when it is given there.
 
-`run --batch` sends the same requests to the batch APIs of OpenAI, Anthropic and
-Google instead, which cost about half as much and finish within a day. Both
-phases need such a provider: OpenRouter and custom endpoints exit with code 2 at
+### Submitting a batch
+
+`run --batch` uses the batch APIs of OpenAI, Anthropic or Google. Each stage
+has its own completion window. Both stages need a supported provider.
+OpenRouter and custom endpoints exit with code 2 at
 planning, dry runs included. An unset key variable exits with code 2 as well,
 except in a dry run, which warns. Each item is planned and classified as in a
 direct run. Its pages to transcribe are rendered and submitted as one
@@ -1009,6 +1012,8 @@ failed or blank page is its placeholder, written without a call. The run ends
 once the batches are accepted (`items_submitted`). The store records each
 submission before its upload and its provider batch ID after the create, so an
 interrupted run never loses a batch.
+
+### Collecting results
 
 `batch check` continues the work. For every database below `--input` it stores the
 results of each finished batch, submits the summaries of the pages those results
@@ -1053,6 +1058,8 @@ autoexcerpter batch check --input excerpts --wait   # or: both, as batches finis
 | `--json` | print one JSON summary line on stdout | | no |
 | `--schemas-dir DIR` | folder whose transcription_schema.json or summary_schema.json replaces the packaged schema, searched before the settings' schemas_dirs; repeatable | | no |
 | `--settings FILE` | alternate settings file | config/settings.yaml | no |
+
+### Batch failures
 
 A result is read as a direct answer is: a transcription is validated against its
 schema and cleaned, a summary validated and given its placeholder when it fails.
@@ -1359,6 +1366,9 @@ so a run on the packaged example does not mention it. Copy
 Each release is described in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contact
+
+Report bugs on the
+[issue tracker](https://github.com/Paullllllllllllllllll/AutoExcerpter/issues).
 
 AutoExcerpter is written and maintained by Paul Götz, Department of Sociology,
 University of Zurich. Write to
