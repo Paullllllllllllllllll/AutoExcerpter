@@ -891,7 +891,7 @@ autoexcerpter run --input book.pdf --output excerpts --redo summary --pages 68,1
 autoexcerpter run --input book.pdf --output excerpts --redo page --pages 68,104
 
 autoexcerpter candidates --input excerpts --files book.pdf --json   # compare
-autoexcerpter candidates --input excerpts --files book.pdf --pages 68,104 --accept
+autoexcerpter candidates --input excerpts --files book.pdf --pages 68-68 --accept --json
 ```
 
 Write a single page as `68-68`. A bare number means the first N pages in `--pages`,
@@ -931,6 +931,12 @@ a document in one transaction:
 
 A named page without a candidate is refused, while an open range such as `1-` takes
 the pages that have one.
+
+Compare a new transcription with the scan and a new summary with the
+transcription. Check `refused` for pages left unchanged. A page can be
+accepted in the store while a file in `kept` still shows manual edits or a
+file in `stale` still needs to be written. Inspect those files before deciding
+whether to replace them.
 
 In the store, accepting and restoring change the unit and summary rows of the named
 pages, which carry the model, run and token usage that made them, as well as the
@@ -1207,20 +1213,30 @@ A lookup ends in one of four outcomes:
 | budget exhausted | no | a 429 with a long `retryAfter`; no further requests in this run |
 
 The cache is written every 25 lookups and when enrichment ends, an interruption
-included; cached results are served even when the request budget is exhausted.
-The `openalex:` settings hold the contact `email`, the variable with an optional
-API key (`api_key_env`; the key is redacted from logs) and `max_requests`, the
-citations looked up per document. `--no-openalex` turns lookups off.
+included. Cached results are served even when the request budget is exhausted.
+Report any remaining gaps in the citation index. A rerun that skips a complete
+document makes no further OpenAlex requests for it. The `openalex:` settings
+hold the contact `email`, the variable with an optional API key (`api_key_env`,
+redacted from logs) and `max_requests`, the citations looked up per document.
+`--no-openalex` turns lookups off.
 
 ## Agent Skill
 
-`skills/autoexcerpter/` holds a skill for coding agents such as Claude Code.
-`SKILL.md` gives the steps of a job (dry run, sample, run, verify), the conventions
-for outputs, page ranges and context files, and the handling of resumed and failed
-items; `batch.md` covers the two phases of a batch job. To install it, copy or link
-the folder into the agent's skills folder, for Claude Code
-`~/.claude/skills/autoexcerpter/`. The skill runs the tool from a clone set up as in
-Installation and defers to this README and `--help` for flags and behavior.
+Copy or link [the skill folder](skills/autoexcerpter/) into your agent's
+skills directory, for example `~/.claude/skills/autoexcerpter/`. Give the
+agent the path to the clone set up under [Installation](#installation).
+[SKILL.md](skills/autoexcerpter/SKILL.md) covers selection, sampling,
+verification and page corrections. [batch.md](skills/autoexcerpter/batch.md)
+covers submission, collection and recovery.
+
+To check a plan, compare `to_process` and `skipped` with the requested
+documents and inspect the source of each value in `spec`. The [model
+options](#model) can affect one stage or both. Check `transcription_model.model`
+and `summary_model.model` separately, along with each stage's
+`reasoning_effort` and the value of `summary.verify`. The public release
+leaves verification off by default. A direct run can [check summary
+bullets](#summary) against the transcription. To check a reading, compare it
+with the scan.
 
 ## Architecture
 

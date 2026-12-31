@@ -1,28 +1,39 @@
-# AutoExcerpter batch mode
+# AutoExcerpter batches
 
-A batch job submits with `run ... --batch`; a model of a provider without a batch
-API (OpenRouter, a custom endpoint) in either phase exits 2. Size a batch job from
-a sample before submitting it.
+Use the command prefix and absolute paths in [SKILL.md](SKILL.md). For provider
+support, submission recovery or cancellation, read "Batch Processing" in
+`<clone>/README.md`. To check an existing job, start at collection.
 
-Batch summaries run in one pass. If the settings enable `verify_summary`, pass
-`--no-verify-summary` when submitting the batch or run directly for checked
-summaries.
+## Submit
 
-The first `batch check` finalizes the transcription batch and submits the
-summary batch; the second writes the files. `--wait` repeats the check until
-nothing is pending. Its `--input` is the output folder that the submitting run's
-`spec` names (beside the input, the folder holding it). The job is two steps,
-`run --input <in> --all --batch`, then `batch check --input <out> --wait`. The
-check follows the stored spec of the submitting run, so it takes no model flags.
+1. Plan and sample the job as in "Produce an excerpt" in the skill. Confirm
+   that each active stage supports batches. Batch summaries take one pass.
+   When settings enable `verify_summary`, use `--no-verify-summary` for the
+   batch. If the user requires checked summaries, run directly instead.
+2. Submit the selected items with `run --input <in> --batch --json` and the
+   options from the dry run. Check `items_submitted` against the plan and
+   report failures or skipped items. Exit 0 can mean work is still pending.
 
-- A document submitted with `--pages` is reported as left partial, not complete;
-  that is the expected outcome.
-- `batch check --wait` exits 1 when its deadline passes with work pending
-  (`stopped`: `timeout`) or a document needs a run (`needs_run`). On a timeout,
-  check again later; for the documents counted in `needs_run`, run the commands in
-  `rerun`. Failed batch pages are retried by rerunning the same `run` command,
-  with or without `--batch`.
-- An unresolved submission blocks its pages, and the next check lists candidate
-  batches: settle it with `--adopt BATCH_ID` or `--abandon SUBMISSION_ID`. A
-  finished batch whose results cannot be downloaded fails every check; abandon it
-  only with the user's consent, since its tokens are spent.
+## Collect
+
+1. Run `batch check --input <out> --wait --json` on the output folder from
+   the plan. For files written beside an input, use its parent folder.
+   Supply the same custom schema folders as at submission. The stored spec
+   determines the models. The check collects transcriptions, submits any
+   required summaries and collects them before writing the files.
+2. Check for exit 0 and zero `pending`, `failed`, `unresolved` and `needs_run`.
+   Verify the requested pages and each path in `outputs`. A selection made
+   with `--pages` can leave the document partial by design.
+
+## Recover or cancel
+
+- On `stopped: timeout`, check later. For `needs_run`, review the commands
+  in `rerun` and resume the affected documents. Rerunning the original
+  `run` retries failed pages.
+- For an unresolved submission, check the candidate batches before using
+  `--adopt BATCH_ID`. If results cannot be downloaded, retry collection.
+  Get consent before `--abandon SUBMISSION_ID`. The provider may still run
+  that batch and a new submission can incur another charge.
+- For an approved cancellation, select the intended batch IDs or output
+  folder with `batch cancel`. Check its JSON for failed cancellations and
+  collect already finished submissions.
