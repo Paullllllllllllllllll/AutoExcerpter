@@ -1,5 +1,9 @@
 # Changelog
 
+- **v1.24.0** (31 December 2026) -- Update PyMuPDF to 2.3 and the OpenAI, Anthropic
+  and Google SDKs to 3.77, 2.25 and 3.12 respectively. Declare the prompt-toolkit
+  dependency used by the interactive prompts. The uv resolver now requires LangSmith
+  0.18.3 or later for meteorjson.
 - **v1.23.1** (30 December 2026) -- Summaries of documents without a usable
   transcribed bibliography list the consolidated citations again, as
   "Consolidated References". This applies when no copied list has a recognized

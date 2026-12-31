@@ -4,29 +4,30 @@ build-backend = "hatchling.build"
 
 [project]
 name = "autoexcerpter"
-version = "1.23.1"
+version = "1.24.0"
 description = "Document processing pipeline that transcribes and summarizes PDFs and image collections using vision-enabled LLMs"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.13"
 dependencies = [
-    "PyMuPDF>=2.2,<3",
+    "PyMuPDF>=2.3,<3",
     "Pillow>=13.0",
     "PyYAML>=6.0",
     "langchain-core>=1.9.6",
     "langchain-openai>=1.8.7",
     "langchain-anthropic>=1.9.0",
-    "langchain-google-genai>=4.5.4",
-    "openai>=3.65,<4",
-    "anthropic>=2.17,<3",
-    "google-genai>=3.7,<4",
-    "httpx2>=2.16",
+    "langchain-google-genai>=4.6",
+    "openai>=3.77,<4",
+    "anthropic>=2.25,<3",
+    "google-genai>=3.12,<4",
+    "httpx2>=2.18",
     "requests>=2.34",
     "python-docx>=1.2",
     "mathml2omml>=0.0.2",
     "latex2mathml>=3.81",
     "questionary>=2.1",
     "rich>=15.0",
+    "prompt-toolkit>=3.0.53",
 ]
 
 [project.scripts]
@@ -34,7 +35,8 @@ autoexcerpter = "autoexcerpter.__main__:main"
 
 [project.optional-dependencies]
 dev = [
-    "mypy>=2.4",
+    # mypy 2.5 rejects the shared model catalog return type in strict mode.
+    "mypy>=2.4,<2.5",
     "ruff>=0.17.6",
     "types-PyYAML>=6.0.12.20261122",
     "types-requests>=2.33",
@@ -45,7 +47,7 @@ dev = [
 ]
 
 [tool.uv]
-constraint-dependencies = ["pyasn1>=0.6.5"]
+constraint-dependencies = ["langsmith>=0.18.3", "pyasn1>=0.6.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -129,7 +131,7 @@ docstring-code-format = false
 [tool.deptry]
 # Treat the dev extra as development dependencies (pytest, mypy, ruff, and the
 # type stubs are not imported in the shipped source tree).
-pep621_dev_dependency_groups = ["dev"]
+optional_dependencies_dev_groups = ["dev"]
 # tests/ carries analysis-only imports that are intentionally undeclared.
 extend_exclude = ["tests"]
 
